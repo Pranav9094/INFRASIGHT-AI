@@ -23,6 +23,9 @@ import {
 } from 'lucide-react';
 import { useAuth } from './auth/auth-context';
 import { roleLabel } from './auth/supabase';
+import { AssetProfile } from './components/AssetProfile';
+import { MapView } from './components/MapView';
+import { RiskLabel } from './components/RiskLabel';
 import {
   getRiskBand,
   SAMPLE_ASSETS,
@@ -33,6 +36,7 @@ type PageId =
   | 'overview'
   | 'map'
   | 'assets'
+  | 'asset-profile'
   | 'issues'
   | 'recommendations'
   | 'work-orders'
@@ -61,6 +65,10 @@ const pageDetails: Record<PageId, { title: string; description: string }> = {
   assets: {
     title: 'Assets',
     description: 'Browse road and drainage assets with their latest sample risk scores.',
+  },
+  'asset-profile': {
+    title: 'Asset profile',
+    description: 'Review risk factors, confidence, freshness and sample history for an asset.',
   },
   issues: {
     title: 'Issues',
@@ -116,7 +124,6 @@ const workspaceNavigation: {
 ];
 
 const pageCopy: Partial<Record<PageId, string>> = {
-  map: 'The map view will show road and drainage segments with OpenStreetMap attribution. Asset locations in this workspace are sample data.',
   issues: 'Issue reporting and review are being added in the operations phase. All records shown in this workspace are sample data.',
   recommendations: 'Recommendation review will show rule-based factors and engineer decisions. All records shown in this workspace are sample data.',
   'work-orders': 'Work orders will move through approval, assignment, field progress, proof submission and engineer verification. All records shown in this workspace are sample data.',
@@ -186,16 +193,6 @@ function SignInPage({ onCancel }: { onCancel: () => void }) {
         </div>
       </form>
     </section>
-  );
-}
-
-function RiskLabel({ score }: { score: number }) {
-  const band = getRiskBand(score);
-  return (
-    <span className={`risk-label risk-${band.toLowerCase()}`}>
-      <span className="risk-dot" aria-hidden="true" />
-      {band} risk
-    </span>
   );
 }
 
@@ -285,6 +282,7 @@ function Overview({
   onOpenAsset: (asset: SampleAsset) => void;
 }) {
   const highRiskCount = SAMPLE_ASSETS.filter((asset) => getRiskBand(asset.score) === 'High').length;
+  const highestRiskScore = Math.max(...SAMPLE_ASSETS.map((asset) => asset.score));
   const cards = [
     { label: 'High-risk assets', value: String(highRiskCount), detail: 'Across roads and drainage', icon: ShieldAlert },
     { label: 'Open issues', value: '08', detail: 'Awaiting review or action', icon: Activity },
@@ -380,7 +378,7 @@ function Overview({
             <ArrowDownRight size={17} aria-hidden="true" />
           </div>
           <div className="priority-summary">
-            <div><span className="priority-number">{highRiskCount}</span><RiskLabel score={74} /></div>
+            <div><span className="priority-number">{highRiskCount}</span><RiskLabel score={highestRiskScore} /></div>
             <p>Sample assets currently fall in the high-risk band. Review each factor breakdown before deciding what to repair.</p>
             <button type="button" className="button-primary" onClick={() => onNavigate('recommendations')}>Review recommendations <ArrowRight size={14} aria-hidden="true" /></button>
           </div>
@@ -392,6 +390,7 @@ function Overview({
 
 export default function App() {
   const [page, setPage] = useState<PageId>('overview');
+  const [selectedAsset, setSelectedAsset] = useState<SampleAsset | null>(null);
   const [previewRole, setPreviewRole] = useState<UserRole>('Engineer');
   const [search, setSearch] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -415,6 +414,10 @@ export default function App() {
     setMenuOpen(false);
   }, []);
   const returnToOverview = useCallback(() => navigate('overview'), [navigate]);
+  const openAsset = useCallback((asset: SampleAsset) => {
+    setSelectedAsset(asset);
+    navigate('asset-profile');
+  }, [navigate]);
 
   return (
     <div className="app-shell">
@@ -483,7 +486,7 @@ export default function App() {
             <div className="breadcrumb"><span>Workspace</span><span aria-hidden="true"> / </span><strong>{details.title}</strong></div>
           </div>
           <div className="topbar-actions">
-            {page !== 'login' && (
+            {(page === 'overview' || page === 'assets' || page === 'map') && (
               <label className="search-wrap">
                 <Search size={15} aria-hidden="true" />
                 <input className="search-input" type="search" placeholder="Search sample assets" value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -561,13 +564,24 @@ export default function App() {
           {page === 'login' ? (
             <SignInPage onCancel={returnToOverview} />
           ) : page === 'overview' ? (
-            <Overview assets={visibleAssets} onNavigate={navigate} onOpenAsset={() => navigate('assets')} />
+            <Overview assets={visibleAssets} onNavigate={navigate} onOpenAsset={openAsset} />
           ) : page === 'assets' ? (
             <section className="card" aria-label="Sample assets">
               <div className="panel-heading">
                 <div><h2>Road and drainage assets</h2><p>{visibleAssets.length} sample assets · sorted by risk score</p></div>
               </div>
-              <AssetRows assets={visibleAssets} onSelect={() => navigate('assets')} />
+              <AssetRows assets={visibleAssets} onSelect={openAsset} />
+            </section>
+          ) : page === 'map' ? (
+            <MapView searchQuery={search} onOpenAsset={openAsset} />
+          ) : page === 'asset-profile' && selectedAsset ? (
+            <AssetProfile asset={selectedAsset} onBack={() => navigate('assets')} />
+          ) : page === 'asset-profile' ? (
+            <section className="card empty-panel">
+              <div>
+                <h2>Select an asset to view its profile</h2>
+                <button type="button" className="button-primary" onClick={() => navigate('assets')}>Browse assets</button>
+              </div>
             </section>
           ) : (
             <section className="card empty-panel">
@@ -575,7 +589,6 @@ export default function App() {
                 <div className="empty-icon"><Map size={21} aria-hidden="true" /></div>
                 <h2>{details.title}</h2>
                 <p>{pageCopy[page]}</p>
-                {page === 'map' && <span className="sample-note">Bridges: Coming later</span>}
               </div>
             </section>
           )}

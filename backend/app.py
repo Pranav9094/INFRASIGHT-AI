@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 
-from api.security import Actor, UserRole, current_actor, require_roles
+from backend.security import Actor, UserRole, current_actor, require_roles
 
 
 def configured_origins() -> list[str]:

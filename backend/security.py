@@ -1,6 +1,7 @@
 import os
+from collections.abc import Callable
 from enum import StrEnum
-from typing import Annotated, Callable
+from typing import Annotated
 from uuid import UUID
 
 import httpx

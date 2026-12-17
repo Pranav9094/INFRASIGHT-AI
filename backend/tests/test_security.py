@@ -4,8 +4,8 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from api.app import app
-from api.security import Actor, UserRole, current_actor, resolve_actor
+from backend.app import app
+from backend.security import Actor, UserRole, current_actor, resolve_actor
 
 
 client = TestClient(app)

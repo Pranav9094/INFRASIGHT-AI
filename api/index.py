@@ -1,3 +1,3 @@
-from api.app import app
+from backend.app import app
 
 __all__ = ["app"]

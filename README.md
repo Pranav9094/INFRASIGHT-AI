@@ -8,7 +8,7 @@ INFRA-SIGHT is being redesigned for campus, township, and industrial-estate main
 
 - The dashboard and seeded asset examples are **sample data**, not live or customer records.
 - Risk scores in the interface are rule-based examples; no trained AI model is connected.
-- Map, issue, recommendation, work-order, reporting, and administration workflows are still being built.
+- Sample asset profiles, weighted rule-based scores, and the OpenStreetMap view are available. Issue, recommendation, work-order, reporting, and administration workflows are still being built.
 - Privacy and Terms content is draft material and must be reviewed before a pilot.
 - The previous live URL is not a configured deployment of this redesigned branch.
 
@@ -29,7 +29,7 @@ Requirements: Python 3.11 or later.
 
 ```powershell
 python -m pip install -r requirements-dev.txt
-python -m uvicorn api.app:app --reload --port 8000
+python -m uvicorn backend.app:app --reload --port 8000
 ```
 
 The API health check is `http://127.0.0.1:8000/api/health`. Authenticated endpoints require a valid Supabase access token and an active `users_profile` row.
@@ -43,6 +43,10 @@ The API health check is `http://127.0.0.1:8000/api/health`. Authenticated endpoi
 5. Add the values from [`.env.example`](./.env.example) to a local `.env` file. Do not commit `.env` or use a Supabase service-role key in the browser.
 
 The browser uses only the Supabase anon key; database access is constrained by RLS. The FastAPI session endpoint also uses the anon key and the user's bearer token. No service-role key is required by this foundation.
+
+## Sample risk scoring
+
+The sample risk engine uses the approved weights: condition 35%, open issues 20%, drainage exposure 20%, traffic importance 15%, and asset age plus repeat repairs 10% (split 6%/4%). Condition is inverted; each open issue or repeat repair adds 20 risk points (capped at 100), while age adds 2 points per year (capped at 50 years). Drainage exposure and traffic importance are normalized to 0–100. Missing inputs contribute a neutral 50 and reduce confidence; confidence also decreases as observations get older. Sample map coordinates and history are synthetic and are not live asset locations.
 
 ## Vercel environment
 
