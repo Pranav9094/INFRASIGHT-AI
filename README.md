@@ -32,7 +32,7 @@ Requirements: Python 3.11 or later.
 
 ```powershell
 python -m pip install -r requirements-dev.txt
-python -m uvicorn backend.app:app --reload --port 8000
+python -m uvicorn backend.app:app --reload --port 8000 --env-file .env
 ```
 
 The API health check is `http://127.0.0.1:8000/api/health`. Authenticated endpoints require a valid Supabase access token and an active `users_profile` row.
@@ -55,7 +55,18 @@ The sample risk engine uses the approved weights: condition 35%, open issues 20%
 
 ## Vercel environment
 
-Configure `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `ALLOWED_ORIGINS`, and a strong random `PILOT_RATE_LIMIT_SECRET` in Vercel's environment settings. The Vite build serves the frontend, and `/api/*` routes are rewritten to the FastAPI function. A live preview requires a configured Supabase project and Vercel project; neither is configured in this workspace.
+Configure `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `ALLOWED_ORIGINS`, and a strong random `PILOT_RATE_LIMIT_SECRET` in Vercel's environment settings. Set `ALLOWED_ORIGINS` to the deployed app's origin. The `VITE_` values are browser-visible and must only contain the Supabase URL and anon key; never put the rate-limit secret or a service-role key in a `VITE_` variable. The Vite build serves the frontend, and `/api/*` routes are rewritten to the FastAPI function.
+
+## Before a pilot preview
+
+This workspace has no configured Supabase or Vercel project, so there is no deployable preview URL yet. To create one:
+
+1. Create a Supabase project with PostGIS and apply all three migrations above in order. Seed only a development project with the synthetic records in `supabase/seed.sql`.
+2. Provision an organization and its first Admin profile through a trusted process. Configure Supabase Auth redirect URLs for the Vercel preview and production origins.
+3. Import the `business-redesign` branch into Vercel and set the environment values above for the Preview and Production environments. Use separate, strong `PILOT_RATE_LIMIT_SECRET` values; keep the secret server-side.
+4. Deploy a preview and verify `/api/health`, the pilot-request flow, password recovery, tenant isolation, and the workflow RPCs against that Supabase project before inviting pilot users.
+
+The public pilot request is the only new operational flow wired to the API/database. Dashboard issues, recommendations, work orders, photos, reports, and CSV imports still use browser-session sample data; they are not ready for live operations. The workflow RPCs and RLS policies have contract tests but have not been applied to or verified against a live Supabase project. Privacy and Terms are drafts and need review.
 
 ## Checks
 

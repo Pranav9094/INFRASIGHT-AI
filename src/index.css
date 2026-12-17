@@ -713,7 +713,11 @@ h4 {
 }
 
 .risk-low {
-  color: var(--low);
+  color: var(--navy);
+}
+
+.risk-low .risk-dot {
+  background: var(--low);
 }
 
 .risk-medium {

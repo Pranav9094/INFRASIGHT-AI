@@ -1,4 +1,4 @@
-import { jsPDF } from 'jspdf';
+import { useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -28,12 +28,13 @@ function getMonthlyIssueSummary(issues: IssueRecord[]) {
     }));
 }
 
-function exportSampleReport(
+async function exportSampleReport(
   assets: SampleAsset[],
   issues: IssueRecord[],
   recommendations: RecommendationRecord[],
   workOrders: WorkOrderRecord[],
 ) {
+  const { jsPDF } = await import('jspdf');
   const document = new jsPDF();
   const monthly = getMonthlyIssueSummary(issues);
   const highRiskAssets = assets.filter((asset) => asset.risk.band === 'High').length;
@@ -86,6 +87,24 @@ export function ReportsPage({
   const pendingRecommendations = recommendations.filter((item) => item.status === 'pending').length;
   const closedOrders = workOrders.filter((order) => order.status === 'closed').length;
   const empty = assets.length === 0 && issues.length === 0 && workOrders.length === 0;
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
+  const [exportSuccess, setExportSuccess] = useState('');
+
+  async function handleExport() {
+    setExporting(true);
+    setExportError('');
+    setExportSuccess('');
+    try {
+      await exportSampleReport(assets, issues, recommendations, workOrders);
+      setExportSuccess('Sample PDF export started.');
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      setExportError(`PDF export failed: ${error.message}`);
+    } finally {
+      setExporting(false);
+    }
+  }
 
   return (
     <div className="reports-page">
@@ -99,12 +118,14 @@ export function ReportsPage({
           <button
             type="button"
             className="button-primary"
-            disabled={empty}
-            onClick={() => exportSampleReport(assets, issues, recommendations, workOrders)}
+            disabled={empty || exporting}
+            onClick={() => { void handleExport(); }}
           >
-            Export sample PDF
+            {exporting ? 'Preparing PDF…' : 'Export sample PDF'}
           </button>
         </div>
+        {exportError && <p className="public-error" role="alert">{exportError}</p>}
+        {exportSuccess && <p className="public-success" role="status">{exportSuccess}</p>}
         {empty ? (
           <div className="empty-panel report-empty">
             <div><h3>No sample records to report</h3><p>Sample records will appear here when available.</p></div>

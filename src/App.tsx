@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Activity,
   ArrowDownRight,
@@ -25,7 +25,6 @@ import { useAuth } from './auth/auth-context';
 import { roleLabel } from './auth/supabase';
 import { AdminPage } from './components/AdminPage';
 import { AssetProfile } from './components/AssetProfile';
-import { MapView } from './components/MapView';
 import {
   IssuesPage,
   RecommendationsPage,
@@ -34,7 +33,6 @@ import {
 } from './components/Operations';
 import { ForgotPasswordPage, LandingPage } from './components/PublicPages';
 import { RiskLabel } from './components/RiskLabel';
-import { ReportsPage } from './components/ReportsPage';
 import {
   getRiskBand,
   SAMPLE_ASSETS,
@@ -57,6 +55,15 @@ import {
   type WorkOrderRecord,
 } from './domain/workflow';
 import { calculateRiskScore } from './domain/risk';
+
+const MapView = lazy(async () => {
+  const module = await import('./components/MapView');
+  return { default: module.MapView };
+});
+const ReportsPage = lazy(async () => {
+  const module = await import('./components/ReportsPage');
+  return { default: module.ReportsPage };
+});
 
 type PageId =
   | 'overview'
@@ -794,7 +801,9 @@ export default function App() {
               <AssetRows assets={visibleAssets} onSelect={openAsset} />
             </section>
           ) : page === 'map' ? (
-            <MapView assets={visibleAssets} searchQuery={search} onOpenAsset={openAsset} />
+            <Suspense fallback={<p className="form-hint" role="status">Loading map…</p>}>
+              <MapView assets={visibleAssets} searchQuery={search} onOpenAsset={openAsset} />
+            </Suspense>
           ) : page === 'asset-profile' && selectedAsset ? (
             <AssetProfile asset={selectedAsset} onBack={() => navigate('assets')} />
           ) : page === 'asset-profile' ? (
@@ -833,7 +842,9 @@ export default function App() {
               onTransition={transitionWorkOrderForRecord}
             />
           ) : page === 'reports' ? (
-            <ReportsPage assets={assets} issues={issues} recommendations={recommendations} workOrders={workOrders} />
+            <Suspense fallback={<p className="form-hint" role="status">Loading reports…</p>}>
+              <ReportsPage assets={assets} issues={issues} recommendations={recommendations} workOrders={workOrders} />
+            </Suspense>
           ) : page === 'admin' ? (
             <AdminPage
               role={workflowRole}
