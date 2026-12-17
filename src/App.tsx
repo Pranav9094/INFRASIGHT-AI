@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Activity,
   ArrowDownRight,
@@ -21,6 +21,8 @@ import {
   ShieldAlert,
   X,
 } from 'lucide-react';
+import { useAuth } from './auth/auth-context';
+import { roleLabel } from './auth/supabase';
 import {
   getRiskBand,
   SAMPLE_ASSETS,
@@ -36,6 +38,7 @@ type PageId =
   | 'work-orders'
   | 'reports'
   | 'admin'
+  | 'login'
   | 'privacy'
   | 'terms'
   | 'contact';
@@ -79,6 +82,10 @@ const pageDetails: Record<PageId, { title: string; description: string }> = {
     title: 'Administration',
     description: 'Manage your organization, team access and settings.',
   },
+  login: {
+    title: 'Sign in',
+    description: 'Sign in to your organization account.',
+  },
   privacy: {
     title: 'Privacy',
     description: 'Privacy information for the INFRA-SIGHT pilot.',
@@ -119,6 +126,68 @@ const pageCopy: Partial<Record<PageId, string>> = {
   terms: 'Draft — these terms must be reviewed and completed before inviting pilot users.',
   contact: 'Pilot enquiry form and contact details will be available with the public pilot page.',
 };
+
+function SignInPage({ onCancel }: { onCancel: () => void }) {
+  const { signIn, state } = useAuth();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [message, setMessage] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (state.status === 'signed_in') onCancel();
+  }, [onCancel, state.status]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessage('');
+    setSubmitting(true);
+    const error = await signIn(email, password);
+    setSubmitting(false);
+    if (error) setMessage(error);
+  }
+
+  return (
+    <section className="card auth-card" aria-labelledby="sign-in-heading">
+      <div>
+        <h2 id="sign-in-heading">Sign in to your workspace</h2>
+        <p>Use the account provided by your organization administrator.</p>
+      </div>
+      <form className="auth-form" onSubmit={(event) => { void submit(event); }}>
+        <label htmlFor="sign-in-email">Email</label>
+        <input
+          autoComplete="username"
+          id="sign-in-email"
+          type="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          required
+        />
+        <label htmlFor="sign-in-password">Password</label>
+        <input
+          autoComplete="current-password"
+          id="sign-in-password"
+          type="password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          required
+        />
+        {(message || state.status === 'error') && (
+          <p className="form-message" role="alert">
+            {message || (state.status === 'error' ? state.message : '')}
+          </p>
+        )}
+        {state.status === 'loading' && <p className="form-hint" role="status">Checking your organization access…</p>}
+        <div className="auth-actions">
+          <button type="button" className="button-secondary" onClick={onCancel}>Back to sample workspace</button>
+          <button type="submit" className="button-primary" disabled={submitting}>
+            {submitting ? 'Signing in…' : 'Sign in'}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
 
 function RiskLabel({ score }: { score: number }) {
   const band = getRiskBand(score);
@@ -323,9 +392,11 @@ function Overview({
 
 export default function App() {
   const [page, setPage] = useState<PageId>('overview');
-  const [role, setRole] = useState<UserRole>('Engineer');
+  const [previewRole, setPreviewRole] = useState<UserRole>('Engineer');
   const [search, setSearch] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
+  const { state: authState, isConfigured, signOut } = useAuth();
+  const [authMessage, setAuthMessage] = useState('');
 
   const visibleAssets = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -335,11 +406,15 @@ export default function App() {
   }, [search]);
 
   const details = pageDetails[page];
+  const role = authState.status === 'signed_in'
+    ? roleLabel(authState.profile.role)
+    : previewRole;
 
-  function navigate(nextPage: PageId) {
+  const navigate = useCallback((nextPage: PageId) => {
     setPage(nextPage);
     setMenuOpen(false);
-  }
+  }, []);
+  const returnToOverview = useCallback(() => navigate('overview'), [navigate]);
 
   return (
     <div className="app-shell">
@@ -408,31 +483,64 @@ export default function App() {
             <div className="breadcrumb"><span>Workspace</span><span aria-hidden="true"> / </span><strong>{details.title}</strong></div>
           </div>
           <div className="topbar-actions">
-            <label className="search-wrap">
-              <Search size={15} aria-hidden="true" />
-              <input className="search-input" type="search" placeholder="Search sample assets" value={search} onChange={(event) => setSearch(event.target.value)} />
-            </label>
-            <label className="sr-only" htmlFor="role-select">Preview role</label>
-            <select
-              id="role-select"
-              className="role-select"
-              value={role}
-              onChange={(event) => {
-                if (isUserRole(event.target.value)) setRole(event.target.value);
-              }}
-            >
-              <option>Admin</option>
-              <option>Engineer</option>
-              <option>Field staff</option>
-            </select>
-            <span className="user-avatar" aria-label={`${role} sample user`}>{role === 'Field staff' ? 'FS' : role === 'Admin' ? 'AD' : 'EN'}</span>
+            {page !== 'login' && (
+              <label className="search-wrap">
+                <Search size={15} aria-hidden="true" />
+                <input className="search-input" type="search" placeholder="Search sample assets" value={search} onChange={(event) => setSearch(event.target.value)} />
+              </label>
+            )}
+            {authState.status === 'signed_in' ? (
+              <>
+                <span
+                  className="role-badge"
+                  title={`${authState.profile.displayName} · ${authState.profile.email}`}
+                >
+                  {role}
+                </span>
+                <button
+                  type="button"
+                  className="account-button"
+                  onClick={() => {
+                    void signOut().then((error) => setAuthMessage(error ?? ''));
+                  }}
+                >
+                  Sign out
+                </button>
+              </>
+            ) : isConfigured && page !== 'login' ? (
+              <button type="button" className="account-button" onClick={() => navigate('login')}>Sign in</button>
+            ) : page === 'login' ? (
+              <span className="account-status">Organization access</span>
+            ) : (
+              <>
+                <label className="sr-only" htmlFor="role-select">Sample role preview</label>
+                <select
+                  id="role-select"
+                  className="role-select"
+                  value={previewRole}
+                  onChange={(event) => {
+                    if (isUserRole(event.target.value)) setPreviewRole(event.target.value);
+                  }}
+                >
+                  <option>Admin</option>
+                  <option>Engineer</option>
+                  <option>Field staff</option>
+                </select>
+                <span className="user-avatar" aria-label={`${role} sample user`}>{role === 'Field staff' ? 'FS' : role === 'Admin' ? 'AD' : 'EN'}</span>
+              </>
+            )}
           </div>
         </header>
 
         <main className="content-wrap">
           <div className="sample-banner" role="note">
             <Activity size={15} aria-hidden="true" />
-            <span><strong>Sample data</strong> — example records only. No live organization data is connected.</span>
+            <span>
+              <strong>Sample data</strong> — example records only.
+              {authState.status === 'signed_in'
+                ? ' Your signed-in account does not load live organization records.'
+                : ' No live organization data is connected.'}
+            </span>
           </div>
 
           <div className="page-heading">
@@ -448,7 +556,11 @@ export default function App() {
             )}
           </div>
 
-          {page === 'overview' ? (
+          {authMessage && <p className="form-message" role="alert">{authMessage}</p>}
+
+          {page === 'login' ? (
+            <SignInPage onCancel={returnToOverview} />
+          ) : page === 'overview' ? (
             <Overview assets={visibleAssets} onNavigate={navigate} onOpenAsset={() => navigate('assets')} />
           ) : page === 'assets' ? (
             <section className="card" aria-label="Sample assets">
