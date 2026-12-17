@@ -7,7 +7,7 @@ import {
 } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import { RiskLabel } from './RiskLabel';
-import { SAMPLE_ASSETS, type SampleAsset } from '../data/sampleAssets';
+import type { SampleAsset } from '../data/sampleAssets';
 import type { RiskBand } from '../domain/risk';
 
 type AssetTypeFilter = 'all' | SampleAsset['type'];
@@ -21,9 +21,11 @@ const riskColors: Record<RiskBand, string> = {
 };
 
 export function MapView({
+  assets,
   onOpenAsset,
   searchQuery,
 }: {
+  assets: SampleAsset[];
   onOpenAsset: (asset: SampleAsset) => void;
   searchQuery: string;
 }) {
@@ -34,14 +36,14 @@ export function MapView({
   const [tilesLoaded, setTilesLoaded] = useState(false);
   const [tileError, setTileError] = useState(false);
 
-  const zones = useMemo(() => [...new Set(SAMPLE_ASSETS.map((asset) => asset.zone))].sort(), []);
-  const visibleAssets = useMemo(() => SAMPLE_ASSETS.filter((asset) => (
+  const zones = useMemo(() => [...new Set(assets.map((asset) => asset.zone))].sort(), [assets]);
+  const visibleAssets = useMemo(() => assets.filter((asset) => (
     (typeFilter === 'all' || asset.type === typeFilter)
     && (riskFilter === 'all' || asset.risk.band === riskFilter)
     && (zoneFilter === 'all' || asset.zone === zoneFilter)
     && (statusFilter === 'all' || asset.status === statusFilter)
     && (!searchQuery.trim() || `${asset.name} ${asset.id} ${asset.zone} ${asset.type}`.toLowerCase().includes(searchQuery.trim().toLowerCase()))
-  )), [riskFilter, searchQuery, statusFilter, typeFilter, zoneFilter]);
+  )), [assets, riskFilter, searchQuery, statusFilter, typeFilter, zoneFilter]);
 
   return (
     <div className="map-page">
@@ -81,7 +83,7 @@ export function MapView({
       </section>
 
       <div className="map-summary">
-        <span>{visibleAssets.length} of {SAMPLE_ASSETS.length} sample assets shown</span>
+        <span>{visibleAssets.length} of {assets.length} sample assets shown</span>
         <div className="map-legend" aria-label="Risk legend">
           {(['Low', 'Medium', 'High'] as const).map((band) => (
             <span className="map-legend-item" key={band}>

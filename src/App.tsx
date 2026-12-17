@@ -25,12 +25,34 @@ import { useAuth } from './auth/auth-context';
 import { roleLabel } from './auth/supabase';
 import { AssetProfile } from './components/AssetProfile';
 import { MapView } from './components/MapView';
+import {
+  IssuesPage,
+  RecommendationsPage,
+  WorkOrdersPage,
+  type IssueDraft,
+} from './components/Operations';
 import { RiskLabel } from './components/RiskLabel';
 import {
   getRiskBand,
   SAMPLE_ASSETS,
   type SampleAsset,
 } from './data/sampleAssets';
+import {
+  SAMPLE_ISSUES,
+  SAMPLE_RECOMMENDATIONS,
+  SAMPLE_WORK_ORDERS,
+  toWorkflowRole,
+  type IssueRecord,
+  type RecommendationRecord,
+} from './data/sampleWorkflow';
+import {
+  decideRecommendation,
+  transitionWorkOrder,
+  WorkflowError,
+  type WorkOrderAction,
+  type WorkOrderRecord,
+} from './domain/workflow';
+import { calculateRiskScore } from './domain/risk';
 
 type PageId =
   | 'overview'
@@ -117,16 +139,13 @@ const workspaceNavigation: {
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'map', label: 'Map', icon: Map },
   { id: 'assets', label: 'Assets', icon: Route },
-  { id: 'issues', label: 'Issues', icon: ShieldAlert, count: '08' },
+  { id: 'issues', label: 'Issues', icon: ShieldAlert },
   { id: 'recommendations', label: 'Recommendations', icon: Activity },
-  { id: 'work-orders', label: 'Work orders', icon: ClipboardList, count: '12' },
+  { id: 'work-orders', label: 'Work orders', icon: ClipboardList },
   { id: 'reports', label: 'Reports', icon: FileBarChart2 },
 ];
 
 const pageCopy: Partial<Record<PageId, string>> = {
-  issues: 'Issue reporting and review are being added in the operations phase. All records shown in this workspace are sample data.',
-  recommendations: 'Recommendation review will show rule-based factors and engineer decisions. All records shown in this workspace are sample data.',
-  'work-orders': 'Work orders will move through approval, assignment, field progress, proof submission and engineer verification. All records shown in this workspace are sample data.',
   reports: 'Monthly summaries and exports are being added for the pilot workflow.',
   admin: 'Organization and user administration will be available to pilot administrators.',
   privacy: 'Draft — this policy must be reviewed and completed before collecting real organization or user data.',
@@ -274,19 +293,25 @@ function AssetRows({
 
 function Overview({
   assets,
+  issues,
+  workOrders,
   onNavigate,
   onOpenAsset,
 }: {
   assets: SampleAsset[];
+  issues: IssueRecord[];
+  workOrders: WorkOrderRecord[];
   onNavigate: (page: PageId) => void;
   onOpenAsset: (asset: SampleAsset) => void;
 }) {
-  const highRiskCount = SAMPLE_ASSETS.filter((asset) => getRiskBand(asset.score) === 'High').length;
-  const highestRiskScore = Math.max(...SAMPLE_ASSETS.map((asset) => asset.score));
+  const highRiskCount = assets.filter((asset) => getRiskBand(asset.score) === 'High').length;
+  const highestRiskScore = Math.max(...assets.map((asset) => asset.score));
+  const openIssueCount = issues.filter((issue) => issue.status !== 'closed').length;
+  const inProgressCount = workOrders.filter((workOrder) => workOrder.status === 'in_progress').length;
   const cards = [
     { label: 'High-risk assets', value: String(highRiskCount), detail: 'Across roads and drainage', icon: ShieldAlert },
-    { label: 'Open issues', value: '08', detail: 'Awaiting review or action', icon: Activity },
-    { label: 'Work orders in progress', value: '12', detail: 'Sample workflow status', icon: HardHat },
+    { label: 'Open issues', value: String(openIssueCount), detail: 'Awaiting review or action', icon: Activity },
+    { label: 'Work orders in progress', value: String(inProgressCount), detail: 'Sample workflow status', icon: HardHat },
     { label: 'Average closure time', value: '4.8 days', detail: 'Sample data · last 30 days', icon: CalendarDays },
   ];
 
@@ -323,23 +348,23 @@ function Overview({
           <div className="panel-heading">
             <div>
               <h2 id="work-status-heading">Work order status</h2>
-              <p>Sample data · 18 total work orders</p>
+              <p>Sample data · {workOrders.length} total work orders</p>
             </div>
             <button type="button" className="icon-action" aria-label="View all work orders" onClick={() => onNavigate('work-orders')}>
               <ArrowRight size={15} aria-hidden="true" />
             </button>
           </div>
           <div className="side-panel-content">
-            {[
-              ['Approved', '04', 'status-approved'],
-              ['Assigned', '03', 'status-progress'],
-              ['In progress', '06', 'status-progress'],
-              ['Proof submitted', '02', 'status-proof'],
-              ['Closed', '03', ''],
-            ].map(([label, count, status]) => (
+            {([
+              ['Approved', 'approved', 'status-approved'],
+              ['Assigned', 'assigned', 'status-progress'],
+              ['In progress', 'in_progress', 'status-progress'],
+              ['Proof submitted', 'proof_submitted', 'status-proof'],
+              ['Closed', 'closed', ''],
+            ] as const).map(([label, statusValue, statusClass]) => (
               <div className="status-row" key={label}>
-                <span className="status-count"><i className={status} aria-hidden="true" />{label}</span>
-                <strong>{count}</strong>
+                <span className="status-count"><i className={statusClass} aria-hidden="true" />{label}</span>
+                <strong>{workOrders.filter((workOrder) => workOrder.status === statusValue).length}</strong>
               </div>
             ))}
           </div>
@@ -392,32 +417,173 @@ export default function App() {
   const [page, setPage] = useState<PageId>('overview');
   const [selectedAsset, setSelectedAsset] = useState<SampleAsset | null>(null);
   const [previewRole, setPreviewRole] = useState<UserRole>('Engineer');
+  const [assets, setAssets] = useState<SampleAsset[]>(SAMPLE_ASSETS);
+  const [issues, setIssues] = useState<IssueRecord[]>(SAMPLE_ISSUES);
+  const [recommendations, setRecommendations] = useState<RecommendationRecord[]>(SAMPLE_RECOMMENDATIONS);
+  const [workOrders, setWorkOrders] = useState<WorkOrderRecord[]>(SAMPLE_WORK_ORDERS);
   const [search, setSearch] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const { state: authState, isConfigured, signOut } = useAuth();
   const [authMessage, setAuthMessage] = useState('');
+  const [workflowMessage, setWorkflowMessage] = useState('');
 
   const visibleAssets = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return [...SAMPLE_ASSETS]
+    return [...assets]
       .filter((asset) => !query || `${asset.name} ${asset.id} ${asset.zone} ${asset.type}`.toLowerCase().includes(query))
       .sort((left, right) => right.score - left.score);
-  }, [search]);
+  }, [assets, search]);
 
   const details = pageDetails[page];
-  const role = authState.status === 'signed_in'
+  const roleCandidate = authState.status === 'signed_in'
     ? roleLabel(authState.profile.role)
     : previewRole;
+  const role = isUserRole(roleCandidate) ? roleCandidate : previewRole;
+  const workflowRole = toWorkflowRole(role);
+  const actorName = authState.status === 'signed_in'
+    ? authState.profile.displayName
+    : role === 'Field staff'
+      ? 'Sample Field Staff'
+      : role === 'Engineer'
+        ? 'Sample Engineer'
+        : 'Sample Admin';
 
   const navigate = useCallback((nextPage: PageId) => {
     setPage(nextPage);
     setMenuOpen(false);
+    setWorkflowMessage('');
   }, []);
   const returnToOverview = useCallback(() => navigate('overview'), [navigate]);
   const openAsset = useCallback((asset: SampleAsset) => {
     setSelectedAsset(asset);
     navigate('asset-profile');
   }, [navigate]);
+  const reportIssue = useCallback((draft: IssueDraft) => {
+    const asset = assets.find((item) => item.id === draft.assetId);
+    if (!asset) {
+      setWorkflowMessage('The selected sample asset could not be found. Choose an asset and try again.');
+      return;
+    }
+
+    const riskInputs = {
+      ...asset.riskInputs,
+      openIssueCount: (asset.riskInputs.openIssueCount ?? 0) + 1,
+      observedAt: new Date().toISOString(),
+    };
+    const risk = calculateRiskScore(riskInputs);
+    const issueId = `ISS-${crypto.randomUUID()}`;
+    const recommendationId = `REC-${crypto.randomUUID()}`;
+    const issue: IssueRecord = {
+      id: issueId,
+      assetId: asset.id,
+      type: draft.type,
+      locationNote: draft.locationNote.trim(),
+      description: draft.description.trim(),
+      photoName: draft.photo.name,
+      status: 'under_review',
+      riskScore: risk.score,
+      reportedBy: actorName,
+      reportedAt: new Date().toISOString(),
+    };
+    const strongestFactors = [...risk.factors]
+      .filter((factor) => factor.available)
+      .sort((left, right) => right.contribution - left.contribution)
+      .slice(0, 3)
+      .map((factor) => `${factor.label}: ${Math.round(factor.value)}/100 (${factor.weight}% weight)`);
+    const recommendation: RecommendationRecord = {
+      id: recommendationId,
+      issueId,
+      assetId: asset.id,
+      status: 'pending',
+      suggestedAction: asset.type === 'Road'
+        ? 'Inspect the reported road section and confirm repair limits before patching the affected surface.'
+        : 'Inspect the reported drain reach, remove any obstruction and record a follow-up flow check.',
+      reasons: [
+        `Rule-based score recalculated to ${risk.score}/100 (${risk.band} risk); confidence ${risk.confidence}%.`,
+        ...strongestFactors,
+        'Confirm current site conditions before authorizing work.',
+      ],
+      decisionComment: null,
+      decidedBy: null,
+      createdAt: new Date().toISOString(),
+    };
+
+    setAssets((current) => current.map((item) => item.id === asset.id
+      ? { ...item, riskInputs, risk, score: risk.score, confidence: risk.confidence }
+      : item));
+    setIssues((current) => [issue, ...current]);
+    setRecommendations((current) => [recommendation, ...current]);
+    setWorkflowMessage(`Issue ${issueId} recorded in the sample session; recommendation ${recommendationId} is ready for engineer review.`);
+  }, [actorName, assets]);
+
+  const decideRecommendationForRecord = useCallback((
+    recommendationId: string,
+    decision: 'approve' | 'reject',
+    comment: string,
+  ) => {
+    const recommendation = recommendations.find((item) => item.id === recommendationId);
+    if (!recommendation) {
+      setWorkflowMessage('The recommendation could not be found. Refresh the sample workspace and try again.');
+      return;
+    }
+    try {
+      const status = decideRecommendation(recommendation.status, decision, workflowRole, comment);
+      setRecommendations((current) => current.map((item) => item.id === recommendationId
+        ? { ...item, status, decisionComment: comment.trim(), decidedBy: actorName }
+        : item));
+      setIssues((current) => current.map((issue) => issue.id === recommendation.issueId
+        ? { ...issue, status: decision === 'approve' ? 'linked' : 'under_review' }
+        : issue));
+      if (decision === 'approve') {
+        const workOrderId = `WO-${crypto.randomUUID()}`;
+        const workOrder: WorkOrderRecord = {
+          id: workOrderId,
+          issueId: recommendation.issueId,
+          recommendationId,
+          assetId: recommendation.assetId,
+          status: 'approved',
+          assignedTo: null,
+          description: recommendation.suggestedAction,
+          afterPhotoName: null,
+          afterPhoto: null,
+          events: [{
+            status: 'approved',
+            note: `Recommendation approved: ${comment.trim()}`,
+            actor: actorName,
+            createdAt: new Date().toISOString(),
+          }],
+        };
+        setWorkOrders((current) => [workOrder, ...current]);
+        setWorkflowMessage(`Recommendation approved. Work order ${workOrderId} is ready for assignment.`);
+      } else {
+        setWorkflowMessage('Recommendation rejected with the engineer comment recorded in this sample session.');
+      }
+    } catch (error) {
+      if (!(error instanceof WorkflowError)) throw error;
+      setWorkflowMessage(error.message);
+    }
+  }, [actorName, recommendations, workflowRole]);
+
+  const transitionWorkOrderForRecord = useCallback((workOrderId: string, action: WorkOrderAction) => {
+    const workOrder = workOrders.find((item) => item.id === workOrderId);
+    if (!workOrder) {
+      setWorkflowMessage('The work order could not be found. Refresh the sample workspace and try again.');
+      return;
+    }
+    try {
+      const updated = transitionWorkOrder(workOrder, action, workflowRole, actorName);
+      setWorkOrders((current) => current.map((item) => item.id === workOrderId ? updated : item));
+      if (updated.status === 'closed') {
+        setIssues((current) => current.map((issue) => issue.id === updated.issueId
+          ? { ...issue, status: 'closed' }
+          : issue));
+      }
+      setWorkflowMessage(`${workOrderId} moved to ${updated.status.replaceAll('_', ' ')} in the sample session.`);
+    } catch (error) {
+      if (!(error instanceof WorkflowError)) throw error;
+      setWorkflowMessage(error.message);
+    }
+  }, [actorName, workOrders, workflowRole]);
 
   return (
     <div className="app-shell">
@@ -442,20 +608,27 @@ export default function App() {
         <nav aria-label="Workspace">
           <div className="nav-section-label">Workspace</div>
           <ul className="nav-list">
-            {workspaceNavigation.map(({ id, label, icon: Icon, count }) => (
-              <li key={id}>
-                <button
-                  type="button"
-                  className="nav-link"
-                  aria-current={page === id ? 'page' : undefined}
-                  onClick={() => navigate(id)}
-                >
-                  <Icon className="nav-link-icon" size={17} aria-hidden="true" />
-                  <span>{label}</span>
-                  {count && <span className="nav-count">{count}</span>}
-                </button>
-              </li>
-            ))}
+            {workspaceNavigation.map(({ id, label, icon: Icon, count }) => {
+              const dynamicCount = id === 'issues'
+                ? String(issues.filter((issue) => issue.status !== 'closed').length).padStart(2, '0')
+                : id === 'work-orders'
+                  ? String(workOrders.filter((workOrder) => workOrder.status !== 'closed').length).padStart(2, '0')
+                  : count;
+              return (
+                <li key={id}>
+                  <button
+                    type="button"
+                    className="nav-link"
+                    aria-current={page === id ? 'page' : undefined}
+                    onClick={() => navigate(id)}
+                  >
+                    <Icon className="nav-link-icon" size={17} aria-hidden="true" />
+                    <span>{label}</span>
+                    {dynamicCount && <span className="nav-count">{dynamicCount}</span>}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
           <div className="nav-section-label nav-section-spaced">Organization</div>
           <ul className="nav-list">
@@ -564,7 +737,7 @@ export default function App() {
           {page === 'login' ? (
             <SignInPage onCancel={returnToOverview} />
           ) : page === 'overview' ? (
-            <Overview assets={visibleAssets} onNavigate={navigate} onOpenAsset={openAsset} />
+            <Overview assets={visibleAssets} issues={issues} workOrders={workOrders} onNavigate={navigate} onOpenAsset={openAsset} />
           ) : page === 'assets' ? (
             <section className="card" aria-label="Sample assets">
               <div className="panel-heading">
@@ -573,7 +746,7 @@ export default function App() {
               <AssetRows assets={visibleAssets} onSelect={openAsset} />
             </section>
           ) : page === 'map' ? (
-            <MapView searchQuery={search} onOpenAsset={openAsset} />
+            <MapView assets={visibleAssets} searchQuery={search} onOpenAsset={openAsset} />
           ) : page === 'asset-profile' && selectedAsset ? (
             <AssetProfile asset={selectedAsset} onBack={() => navigate('assets')} />
           ) : page === 'asset-profile' ? (
@@ -583,6 +756,34 @@ export default function App() {
                 <button type="button" className="button-primary" onClick={() => navigate('assets')}>Browse assets</button>
               </div>
             </section>
+          ) : page === 'issues' ? (
+            <IssuesPage
+              assets={assets}
+              issues={issues}
+              recommendations={recommendations}
+              role={workflowRole}
+              message={workflowMessage}
+              onReport={reportIssue}
+              onNavigate={() => navigate('recommendations')}
+            />
+          ) : page === 'recommendations' ? (
+            <RecommendationsPage
+              assets={assets}
+              issues={issues}
+              recommendations={recommendations}
+              role={workflowRole}
+              message={workflowMessage}
+              onDecision={decideRecommendationForRecord}
+            />
+          ) : page === 'work-orders' ? (
+            <WorkOrdersPage
+              assets={assets}
+              workOrders={workOrders}
+              role={workflowRole}
+              actorName={actorName}
+              message={workflowMessage}
+              onTransition={transitionWorkOrderForRecord}
+            />
           ) : (
             <section className="card empty-panel">
               <div>

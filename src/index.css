@@ -54,7 +54,8 @@ button {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+textarea:focus-visible {
   outline: 3px solid #536a9d;
   outline-offset: 2px;
 }
@@ -1516,5 +1517,417 @@ h4 {
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+.operations-page,
+.issue-list,
+.recommendation-list,
+.work-order-list {
+  display: grid;
+  gap: 14px;
+}
+
+.operation-card {
+  overflow: hidden;
+}
+
+.operation-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding: 0 18px 18px;
+}
+
+.operation-form label,
+.decision-controls label,
+.work-order-controls label {
+  display: grid;
+  gap: 7px;
+  color: #4f5c73;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.operation-form input:not([type="file"]),
+.operation-form select,
+.operation-form textarea,
+.decision-controls textarea,
+.work-order-controls textarea,
+.work-order-controls select {
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 9px 10px;
+  color: var(--navy);
+  font-size: 12px;
+}
+
+.operation-form textarea,
+.decision-controls textarea,
+.work-order-controls textarea {
+  resize: vertical;
+}
+
+.operation-form-wide {
+  grid-column: 1 / -1;
+}
+
+.file-input-wrap {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 9px;
+  border: 1px dashed #c9c2d6;
+  border-radius: 8px;
+  background: #fcfbfe;
+  padding: 8px 10px;
+  color: #596176;
+}
+
+.file-input-wrap input {
+  width: 100%;
+  min-width: 0;
+  color: #4f5c73;
+  font-size: 11px;
+}
+
+.file-name {
+  overflow-wrap: anywhere;
+  color: #4f5c73;
+  font-size: 11px;
+}
+
+.operation-form-actions,
+.inline-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+}
+
+.operation-message {
+  margin: 0;
+  border-radius: 7px;
+}
+
+.success-message {
+  grid-column: 1 / -1;
+  margin: 0;
+  border-left: 3px solid #536a9d;
+  background: #eff3fa;
+  padding: 9px 12px;
+  color: #344a73;
+  font-size: 12px;
+}
+
+.issue-list {
+  padding: 0 18px 18px;
+}
+
+.issue-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 11px;
+  border-top: 1px solid var(--border);
+  padding: 14px 0;
+}
+
+.issue-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 9px;
+  background: #f0edf5;
+  color: #59667d;
+}
+
+.issue-main {
+  min-width: 0;
+}
+
+.issue-title-row,
+.recommendation-header,
+.work-order-header,
+.recommendation-risk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.issue-title-row strong,
+.work-order-header h3,
+.recommendation-header h3 {
+  margin: 0;
+  color: var(--navy);
+  font-size: 13px;
+}
+
+.issue-main p,
+.work-order-description {
+  margin: 6px 0;
+  color: #4f5c73;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.issue-meta {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.workflow-badge,
+.count-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: #f1eef6;
+  padding: 5px 9px;
+  color: #4f5c73;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.workflow-pending,
+.workflow-new,
+.workflow-approved {
+  background: #eaf3f9;
+  color: #294762;
+}
+
+.workflow-rejected {
+  background: #fff0ed;
+  color: #7f3b33;
+}
+
+.workflow-closed {
+  background: #edf2ef;
+  color: #355946;
+}
+
+.workflow-assigned,
+.workflow-in_progress,
+.workflow-proof_submitted,
+.workflow-under_review,
+.workflow-linked {
+  background: #f1eef6;
+  color: #4f5c73;
+}
+
+.recommendation-list,
+.work-order-list {
+  padding: 0 18px 18px;
+}
+
+.recommendation-card,
+.work-order-card {
+  display: grid;
+  gap: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  padding: 16px;
+}
+
+.recommendation-header .eyebrow,
+.work-order-header .eyebrow {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 9px;
+}
+
+.recommendation-action,
+.recommendation-reasons {
+  display: grid;
+  gap: 6px;
+}
+
+.recommendation-label {
+  color: #596176;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.recommendation-action p {
+  margin: 0;
+  color: var(--navy);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.recommendation-reasons ul {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding-left: 18px;
+  color: #4f5c73;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.decision-controls,
+.work-order-controls {
+  display: grid;
+  gap: 9px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.decision-controls .operation-form-actions {
+  justify-content: flex-end;
+}
+
+.decision-summary,
+.role-hint,
+.work-order-assignee {
+  margin: 0;
+  color: #4f5c73;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.role-hint {
+  border-radius: 7px;
+  background: #f5f3f8;
+  padding: 9px 10px;
+}
+
+.work-order-steps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0 0 7px;
+  list-style: none;
+}
+
+.work-order-steps li {
+  min-width: 0;
+  border-top: 3px solid #e6e1f0;
+  padding-top: 7px;
+  color: #6d7487;
+  font-size: 9px;
+  line-height: 1.35;
+}
+
+.work-order-steps li.step-current {
+  border-color: #587d9e;
+  color: var(--navy);
+  font-weight: 700;
+}
+
+.inline-controls {
+  justify-content: flex-start;
+}
+
+.inline-controls select {
+  flex: 1;
+}
+
+.proof-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  border-radius: 7px;
+  background: #edf5fa;
+  padding: 9px 10px;
+  color: #294762;
+  font-size: 11px;
+}
+
+.proof-file strong {
+  overflow-wrap: anywhere;
+}
+
+.proof-preview {
+  width: min(100%, 240px);
+  max-height: 180px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.work-order-history {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  color: #4f5c73;
+  font-size: 11px;
+}
+
+.work-order-history summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.work-order-history ul {
+  display: grid;
+  gap: 9px;
+  margin: 10px 0 0;
+  padding-left: 18px;
+}
+
+.work-order-history li {
+  display: grid;
+  gap: 3px;
+}
+
+.work-order-history li span {
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.operation-empty {
+  min-height: 150px;
+}
+
+.operation-empty h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.operation-empty p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (max-width: 760px) {
+  .operation-form {
+    grid-template-columns: 1fr;
+  }
+
+  .operation-form-wide {
+    grid-column: auto;
+  }
+
+  .recommendation-list,
+  .work-order-list,
+  .issue-list {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .recommendation-card,
+  .work-order-card {
+    padding: 13px;
+  }
+
+  .work-order-steps {
+    grid-template-columns: repeat(5, minmax(82px, 1fr));
+    overflow-x: auto;
   }
 }
