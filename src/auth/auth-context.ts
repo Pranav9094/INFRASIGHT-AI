@@ -19,6 +19,7 @@ export interface AuthContextValue {
   state: AuthState;
   isConfigured: boolean;
   signIn: (email: string, password: string) => Promise<string | null>;
+  requestPasswordReset: (email: string) => Promise<string | null>;
   signOut: () => Promise<string | null>;
 }
 

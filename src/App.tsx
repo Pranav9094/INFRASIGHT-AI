@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from './auth/auth-context';
 import { roleLabel } from './auth/supabase';
+import { AdminPage } from './components/AdminPage';
 import { AssetProfile } from './components/AssetProfile';
 import { MapView } from './components/MapView';
 import {
@@ -31,7 +32,9 @@ import {
   WorkOrdersPage,
   type IssueDraft,
 } from './components/Operations';
+import { ForgotPasswordPage, LandingPage } from './components/PublicPages';
 import { RiskLabel } from './components/RiskLabel';
+import { ReportsPage } from './components/ReportsPage';
 import {
   getRiskBand,
   SAMPLE_ASSETS,
@@ -45,6 +48,7 @@ import {
   type IssueRecord,
   type RecommendationRecord,
 } from './data/sampleWorkflow';
+import type { HistoryImportEntry } from './domain/imports';
 import {
   decideRecommendation,
   transitionWorkOrder,
@@ -65,6 +69,8 @@ type PageId =
   | 'reports'
   | 'admin'
   | 'login'
+  | 'landing'
+  | 'forgot-password'
   | 'privacy'
   | 'terms'
   | 'contact';
@@ -116,6 +122,14 @@ const pageDetails: Record<PageId, { title: string; description: string }> = {
     title: 'Sign in',
     description: 'Sign in to your organization account.',
   },
+  landing: {
+    title: 'Know what to repair first.',
+    description: 'Road and drainage maintenance prioritization.',
+  },
+  'forgot-password': {
+    title: 'Reset your password',
+    description: 'Request a password reset for your organization account.',
+  },
   privacy: {
     title: 'Privacy',
     description: 'Privacy information for the INFRA-SIGHT pilot.',
@@ -153,7 +167,7 @@ const pageCopy: Partial<Record<PageId, string>> = {
   contact: 'Pilot enquiry form and contact details will be available with the public pilot page.',
 };
 
-function SignInPage({ onCancel }: { onCancel: () => void }) {
+function SignInPage({ onCancel, onForgotPassword }: { onCancel: () => void; onForgotPassword: () => void }) {
   const { signIn, state } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -206,6 +220,7 @@ function SignInPage({ onCancel }: { onCancel: () => void }) {
         {state.status === 'loading' && <p className="form-hint" role="status">Checking your organization access…</p>}
         <div className="auth-actions">
           <button type="button" className="button-secondary" onClick={onCancel}>Back to sample workspace</button>
+          <button type="button" className="text-link" onClick={onForgotPassword}>Forgot password?</button>
           <button type="submit" className="button-primary" disabled={submitting}>
             {submitting ? 'Signing in…' : 'Sign in'}
           </button>
@@ -414,13 +429,14 @@ function Overview({
 }
 
 export default function App() {
-  const [page, setPage] = useState<PageId>('overview');
+  const [page, setPage] = useState<PageId>('landing');
   const [selectedAsset, setSelectedAsset] = useState<SampleAsset | null>(null);
   const [previewRole, setPreviewRole] = useState<UserRole>('Engineer');
   const [assets, setAssets] = useState<SampleAsset[]>(SAMPLE_ASSETS);
   const [issues, setIssues] = useState<IssueRecord[]>(SAMPLE_ISSUES);
   const [recommendations, setRecommendations] = useState<RecommendationRecord[]>(SAMPLE_RECOMMENDATIONS);
   const [workOrders, setWorkOrders] = useState<WorkOrderRecord[]>(SAMPLE_WORK_ORDERS);
+  const [sampleOrganizationName, setSampleOrganizationName] = useState('Sample organization');
   const [search, setSearch] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const { state: authState, isConfigured, signOut } = useAuth();
@@ -584,6 +600,38 @@ export default function App() {
       setWorkflowMessage(error.message);
     }
   }, [actorName, workOrders, workflowRole]);
+  const importSampleAssets = useCallback((importedAssets: SampleAsset[]) => {
+    setAssets((current) => [...current, ...importedAssets]);
+  }, []);
+  const importSampleHistory = useCallback((entries: HistoryImportEntry[]) => {
+    setAssets((current) => current.map((asset) => {
+      const importedHistory = entries
+        .filter((entry) => entry.assetId === asset.id)
+        .map(({ date, event, detail }) => ({ date, event, detail }));
+      return importedHistory.length
+        ? { ...asset, sampleHistory: [...importedHistory, ...asset.sampleHistory] }
+        : asset;
+    }));
+  }, []);
+  const openContact = useCallback(() => {
+    setPage('landing');
+    window.setTimeout(() => {
+      document.getElementById('pilot-contact')?.scrollIntoView({ behavior: 'smooth' });
+    }, 0);
+  }, []);
+
+  if (page === 'landing') {
+    return (
+      <LandingPage
+        onExplore={() => navigate('overview')}
+        onSignIn={() => navigate('login')}
+        onInfo={(infoPage) => infoPage === 'contact' ? openContact() : navigate(infoPage)}
+      />
+    );
+  }
+  if (page === 'forgot-password') {
+    return <ForgotPasswordPage onBack={() => navigate('login')} />;
+  }
 
   return (
     <div className="app-shell">
@@ -644,7 +692,7 @@ export default function App() {
         <div className="sidebar-bottom">
           <div className="workspace-card">
             <span className="workspace-avatar"><Building2 size={15} aria-hidden="true" /></span>
-            <span className="workspace-meta"><strong>Sample organization</strong><span>Sample workspace</span></span>
+            <span className="workspace-meta"><strong>{sampleOrganizationName}</strong><span>Sample workspace</span></span>
             <ChevronDown size={14} aria-hidden="true" />
           </div>
         </div>
@@ -735,7 +783,7 @@ export default function App() {
           {authMessage && <p className="form-message" role="alert">{authMessage}</p>}
 
           {page === 'login' ? (
-            <SignInPage onCancel={returnToOverview} />
+            <SignInPage onCancel={returnToOverview} onForgotPassword={() => navigate('forgot-password')} />
           ) : page === 'overview' ? (
             <Overview assets={visibleAssets} issues={issues} workOrders={workOrders} onNavigate={navigate} onOpenAsset={openAsset} />
           ) : page === 'assets' ? (
@@ -784,6 +832,17 @@ export default function App() {
               message={workflowMessage}
               onTransition={transitionWorkOrderForRecord}
             />
+          ) : page === 'reports' ? (
+            <ReportsPage assets={assets} issues={issues} recommendations={recommendations} workOrders={workOrders} />
+          ) : page === 'admin' ? (
+            <AdminPage
+              role={workflowRole}
+              assets={assets}
+              organizationName={sampleOrganizationName}
+              onSaveOrganizationName={setSampleOrganizationName}
+              onImportAssets={importSampleAssets}
+              onImportHistory={importSampleHistory}
+            />
           ) : (
             <section className="card empty-panel">
               <div>
@@ -799,7 +858,7 @@ export default function App() {
             <nav className="footer-links" aria-label="Footer">
               <a href="#privacy" onClick={(event) => { event.preventDefault(); navigate('privacy'); }}>Privacy</a>
               <a href="#terms" onClick={(event) => { event.preventDefault(); navigate('terms'); }}>Terms</a>
-              <a href="#contact" onClick={(event) => { event.preventDefault(); navigate('contact'); }}>Contact</a>
+              <a href="#pilot-contact" onClick={(event) => { event.preventDefault(); openContact(); }}>Contact</a>
             </nav>
           </footer>
         </main>

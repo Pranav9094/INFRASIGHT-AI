@@ -95,6 +95,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       return error?.message ?? null;
     },
+    requestPasswordReset: async (email) => {
+      if (!supabase) return 'Supabase is not configured for this deployment.';
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: window.location.origin,
+      });
+      return error?.message ?? null;
+    },
     signOut: async () => {
       if (!supabase) return 'Supabase is not configured for this deployment.';
       const { error } = await supabase.auth.signOut();

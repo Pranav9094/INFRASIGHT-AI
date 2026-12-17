@@ -9,6 +9,7 @@
   "rewrites": [
     { "source": "/api/health", "destination": "/api?path=health" },
     { "source": "/api/session", "destination": "/api?path=session" },
-    { "source": "/api/admin/access-check", "destination": "/api?path=admin/access-check" }
+    { "source": "/api/admin/access-check", "destination": "/api?path=admin/access-check" },
+    { "source": "/api/pilot-requests", "destination": "/api?path=pilot-requests" }
   ]
 }
