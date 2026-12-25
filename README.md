@@ -1,6 +1,6 @@
 # INFRA-SIGHT
 
-A browser-only bridge operations demo for Atal Setu and Sudarshan Setu in Vadodara. It presents source-linked public context alongside clearly labeled demo inspection, condition, and work-order data.
+A browser-only infrastructure operations demo covering two public-reference bridges (**Atal Setu** and **Sudarshan Setu**) alongside two sample **DEMO** roads and two sample **DEMO** drainage assets. It keeps source-linked public context separate from clearly labeled demo inspection, condition, maintenance history, and work-order data.
 
 ## Run locally
 
@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-The demo has no application backend, API keys, login, or server-side persistence. Work orders, records, and estimator edits are saved in this browser's local storage. Use **Reset demo** to restore the seeded example data.
+The demo has no application backend, API keys, login, or server-side persistence. Work orders, maintenance history, records, and estimator edits are saved in this browser's local storage. Use **Reset demo** to restore the seeded example data.
 
 ## Validation
 
@@ -21,16 +21,17 @@ npm run build
 
 ## Data labels and sources
 
-- **PUBLIC** values and source links are maintained in `src/data/bridges.ts`. Atal Setu's map point is approximate; neither bridge's prototype location should be treated as a surveyed asset coordinate.
-- **LIVE** weather is an area estimate fetched from Open-Meteo, refreshed every 15 minutes. It is not a bridge sensor and it does not affect the condition score. If the request fails, a previously saved reading is labeled **SAVED**.
-- **DEMO** inspection observations, NDT readings, condition profiles, work orders, milestone dates, and cost-estimator defaults are examples for the presentation—not verified inspection evidence or contractor quotes.
+- **Public reference** values and source links are maintained in `src/data/assets.ts` (re-exported by `src/data/bridges.ts`) for Atal Setu and Sudarshan Setu. Atal Setu's map point is approximate; prototype locations should not be treated as surveyed asset coordinates.
+- **Live** weather is an area estimate fetched from Open-Meteo, refreshed every 15 minutes. It is not a field sensor and does not affect the risk score. If the request fails, a previously saved reading is labeled **SAVED**.
+- **DEMO** assets (2 sample roads and 2 sample drains), inspection observations, NDT/test readings, condition profiles, work orders, maintenance history records, milestone dates, and cost-estimator defaults are illustrative examples—not verified inspection evidence or contractor quotes.
 - The risk score is an explainable weighted sample of engineering judgements, not an automated diagnosis or prediction. A qualified engineer must make the final decision.
 
-## Two-minute presentation
+## Workspace overview
 
-1. **Overview:** Compare the two bridges, their current sample condition scores, and the next actions. Point out that weather is an area estimate and does not change either score.
-2. **Bridge:** Open the bridge detail, inspect the source-linked public facts, parts diagram, sample NDT readings, and maintenance history.
-3. **Field Work:** Switch among Field Officer, Engineer, and Manager. Report a finding, assign or start a work order, attach proof, verify it, and close it as the appropriate role. These actions are demo records saved in the browser.
-4. **Reports & Plan:** Review the sample estimator, edit quantities and rates, download CSV or PDF outputs, and run the bearing/anchorage scenario to show how a sample finding changes the score and workflow. Reset the demo to restore its original state.
+1. **Overview:** View all assets with **All / Bridges / Roads / Drainage** filters, sorted by risk score descending, with live area weather and an interactive Leaflet map. Click any asset card, map marker, or attention item to open its type-suited detail view.
+2. **Asset Detail:** Inspect source-linked public facts (for bridges) or `DEMO` specs (for roads and drainage), interactive component schematics, weighted risk breakdowns, type-appropriate inspection tables, maintenance plans, and CSV-exportable records.
+3. **Field Work:** Switch among Field Officer, Engineer, and Manager. Filter by asset type or individual asset, report an issue on any bridge, road, or drain, assign work, attach photo proof, verify it, and close it.
+4. **Maintenance History:** Browse completed and closed maintenance records across all assets with date, asset, type, work done, status, and cost (when available). Filter by asset type, asset, date range, and search; closing a work order in Field Work adds it here automatically without duplicates.
+5. **Reports & Plan:** Select any asset, edit type-appropriate cost-estimator quantities and rates, and export a monthly PDF report. Use **Reset demo** to restore the initial state.
 
 No material degradation percentage or collapse prediction is presented. Risk bands are 0–39 Low, 40–69 Medium, and 70–100 High.

@@ -6,7 +6,7 @@ import {
   TileLayer,
 } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
-import type { BridgeDefinition } from '../data/bridges';
+import { ASSET_TYPE_LABELS, type AssetDefinition } from '../data/assets';
 import type { BridgeRiskResult } from '../domain/bridgeRisk';
 
 const riskColors = {
@@ -16,37 +16,37 @@ const riskColors = {
 } as const;
 
 export function BridgeMap({
-  bridges,
+  assets,
   risks,
   onOpen,
 }: {
-  bridges: BridgeDefinition[];
+  assets: AssetDefinition[];
   risks: Record<string, BridgeRiskResult>;
-  onOpen: (bridge: BridgeDefinition) => void;
+  onOpen: (asset: AssetDefinition) => void;
 }) {
   const [tileError, setTileError] = useState(false);
 
   return (
     <div className="bridge-map">
       <MapContainer
-        center={[20.9, 71.2]}
+        center={[20.6, 71.8]}
         zoom={5}
         minZoom={4}
         maxZoom={12}
         scrollWheelZoom={false}
-        aria-label="Map showing Atal Setu and Sudarshan Setu"
+        aria-label="Map showing infrastructure assets"
       >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           eventHandlers={{ tileerror: () => setTileError(true) }}
         />
-        {bridges.map((bridge) => {
-          const risk = risks[bridge.id];
+        {assets.map((asset) => {
+          const risk = risks[asset.id];
           return (
             <CircleMarker
-              key={bridge.id}
-              center={bridge.coordinates}
+              key={asset.id}
+              center={asset.coordinates}
               radius={9}
               pathOptions={{
                 color: riskColors[risk.band],
@@ -57,12 +57,15 @@ export function BridgeMap({
             >
               <Popup>
                 <div className="map-popup">
-                  <strong>{bridge.shortName}</strong>
-                  <span>{bridge.route}</span>
+                  <strong>{asset.shortName}</strong>
+                  <span>{ASSET_TYPE_LABELS[asset.type]}{asset.isDemoAsset ? ' · DEMO' : ' · Public ref'}</span>
+                  <span>{asset.route}</span>
                   <span className={`risk-text risk-text--${risk.band.toLowerCase()}`}>
                     {risk.score} · {risk.band} risk
                   </span>
-                  <button type="button" onClick={() => onOpen(bridge)}>Open bridge</button>
+                  <button type="button" onClick={() => onOpen(asset)}>
+                    Open {ASSET_TYPE_LABELS[asset.type].toLowerCase()}
+                  </button>
                 </div>
               </Popup>
             </CircleMarker>
@@ -71,7 +74,7 @@ export function BridgeMap({
       </MapContainer>
       {tileError && (
         <p className="map-note" role="status">
-          Base-map tiles are unavailable. Bridge cards and locations remain available.
+          Base-map tiles are unavailable. Asset cards and locations remain available.
         </p>
       )}
     </div>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowDownToLine, FileText, Info } from 'lucide-react';
-import type { BridgeDefinition, BridgeId } from '../data/bridges';
-import type { BridgeDemoState, EstimateLine } from '../domain/demoState';
+import { ASSET_TYPE_LABELS, assets, type AssetDefinition, type AssetId } from '../data/assets';
+import type { AssetDemoState, EstimateLine } from '../domain/demoState';
 import type { BridgeRiskResult } from '../domain/bridgeRisk';
 import type { BridgeWeatherStatus } from '../hooks/useBridgeWeather';
 
@@ -11,20 +11,20 @@ function currentMonth(): string {
 }
 
 export function ReportsPlanPage({
-  bridge,
+  asset,
   demoState,
   risk,
   weather,
   estimates,
-  onSelectBridge,
+  onSelectAsset,
   onEstimateChange,
 }: {
-  bridge: BridgeDefinition;
-  demoState: BridgeDemoState;
+  asset: AssetDefinition;
+  demoState: AssetDemoState;
   risk: BridgeRiskResult;
   weather: BridgeWeatherStatus;
   estimates: EstimateLine[];
-  onSelectBridge: (bridgeId: BridgeId) => void;
+  onSelectAsset: (assetId: AssetId) => void;
   onEstimateChange: (lineId: string, field: 'quantity' | 'rate', value: number) => void;
 }) {
   const [month, setMonth] = useState(currentMonth);
@@ -34,6 +34,7 @@ export function ReportsPlanPage({
   const closedCount = demoState.workOrders.filter((order) => order.status === 'closed').length;
   const monthRecords = demoState.records.filter((record) => record.occurredAt.slice(0, 7) === month);
   const total = estimates.reduce((sum, line) => sum + line.quantity * line.rate, 0);
+  const typeLabel = ASSET_TYPE_LABELS[asset.type];
 
   async function exportMonthlyReport() {
     setExporting(true);
@@ -43,12 +44,12 @@ export function ReportsPlanPage({
       const document = new jsPDF();
       const reading = weather.reading;
       const lines = [
-        'INFRA-SIGHT | DEMO MONTHLY BRIDGE REPORT',
-        `Bridge: ${bridge.shortName}`,
+        `INFRA-SIGHT | DEMO MONTHLY ${typeLabel.toUpperCase()} REPORT`,
+        `Asset: ${asset.shortName} (${typeLabel}${asset.isDemoAsset ? ' · DEMO' : ''})`,
+        `Location: ${asset.route}`,
         `Period: ${month}`,
         `Generated: ${new Date().toISOString().slice(0, 10)}`,
-        'Inspection and maintenance records are simulated for demonstration.',
-        'Not issued by MMRDA or the Government of Gujarat.',
+        asset.disclaimer,
         '',
         `Risk score: ${risk.score}/100 · ${risk.band} (demo data)`,
         'Why this score:',
@@ -59,16 +60,16 @@ export function ReportsPlanPage({
           ? 'Weather unavailable; no live or saved reading is shown.'
           : `${weather.source} · ${reading.temperature.toFixed(1)} C · wind ${reading.windSpeed.toFixed(0)} km/h · gusts ${reading.windGusts.toFixed(0)} km/h · rain ${reading.rainPast24Hours.toFixed(1)} mm / past 24 h`,
         '',
-        'NDT examples (demo data only):',
-        ...bridge.ndtExamples.slice(0, 8).map((test) => `${test.partName} | ${test.test} | ${test.reading} | ${test.result} | ${test.date}`),
+        'Inspection examples (demo data only):',
+        ...asset.ndtExamples.slice(0, 8).map((test) => `${test.partName} | ${test.test} | ${test.reading} | ${test.result} | ${test.date}`),
         '',
         `Open work orders: ${openCount}`,
         `Closed work orders: ${closedCount}`,
         `Recorded demo actions in ${month}: ${monthRecords.length}`,
         ...monthRecords.map((record) => `${record.occurredAt.slice(0, 10)} | ${record.actor} (${record.role}) | ${record.title}`),
         '',
+        `Planning estimate total (not a quote): Rs ${formatAmount(total)}`,
         'Decision support only; a qualified engineer makes the final call.',
-        'No collapse prediction or material degradation percentage is provided.',
       ];
 
       let y = 16;
@@ -81,7 +82,7 @@ export function ReportsPlanPage({
         document.text(wrapped, 14, y);
         y += wrapped.length * 5 + (line ? 2 : 3);
       }
-      document.save(`${bridge.id}-${month}-demo-report.pdf`);
+      document.save(`${asset.id}-${month}-demo-report.pdf`);
       setExportMessage('Monthly PDF downloaded.');
     } catch (error) {
       setExportMessage(error instanceof Error ? `PDF export failed: ${error.message}` : 'PDF export failed.');
@@ -96,28 +97,29 @@ export function ReportsPlanPage({
         <div>
           <div className="eyebrow">REPORTING · BUDGETING</div>
           <h1>Reports & Plan</h1>
-          <p>Monthly decision-support summary and an editable planning estimate.</p>
+          <p>Monthly decision-support summary and an editable planning estimate for bridges, roads, and drainage.</p>
         </div>
         <label className="bridge-picker">
-          <span>Bridge</span>
-          <select value={bridge.id} onChange={(event) => onSelectBridge(event.currentTarget.value as BridgeId)}>
-            <option value="atal-setu">Atal Setu</option>
-            <option value="sudarshan-setu">Sudarshan Setu</option>
+          <span>Asset</span>
+          <select value={asset.id} onChange={(event) => onSelectAsset(event.currentTarget.value as AssetId)}>
+            {assets.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.shortName} ({ASSET_TYPE_LABELS[item.type]}{item.isDemoAsset ? ' · DEMO' : ''})
+              </option>
+            ))}
           </select>
         </label>
       </div>
-      <div className="demo-disclaimer">
-        Inspection and maintenance records are simulated for demonstration. Not issued by MMRDA or the Government of Gujarat.
-      </div>
+      <div className="demo-disclaimer">{asset.disclaimer}</div>
 
       <div className="reports-grid">
         <section className="panel monthly-report-panel">
           <div className="panel-heading">
             <div>
-              <span className="eyebrow">MONTHLY REPORT</span>
-              <h2>{bridge.shortName}</h2>
+              <span className="eyebrow">MONTHLY REPORT · {typeLabel.toUpperCase()}</span>
+              <h2>{asset.shortName}</h2>
             </div>
-            <span className="source-chip source-chip--demo">DEMO DATA</span>
+            <span className="source-chip source-chip--demo">{asset.isDemoAsset ? 'DEMO ASSET' : 'DEMO DATA'}</span>
           </div>
           <div className="report-controls">
             <label>
@@ -152,7 +154,7 @@ export function ReportsPlanPage({
               </div>
             ))}
           </div>
-          <p className="pdf-note"><FileText size={14} /> The PDF includes area weather, NDT examples, score breakdown, and open/closed work. Currency in PDFs uses “Rs”.</p>
+          <p className="pdf-note"><FileText size={14} /> The PDF includes area weather, inspection examples, score breakdown, and open/closed work. Currency in PDFs uses “Rs”.</p>
         </section>
 
         <section className="panel responsibility-panel">
@@ -162,8 +164,8 @@ export function ReportsPlanPage({
           </div>
           <div className="responsibility-table">
             <div className="responsibility-row responsibility-row--head"><span>Role</span><span>When</span><span>How</span></div>
-            <div className="responsibility-row"><strong>Field Officer</strong><span>At site visit</span><span>Record condition, part, note, and photo.</span></div>
-            <div className="responsibility-row"><strong>NDT agency</strong><span>After field record</span><span>Run material-appropriate tests and submit readings.</span></div>
+            <div className="responsibility-row"><strong>Field Officer</strong><span>At site visit</span><span>Record condition, component, note, and photo.</span></div>
+            <div className="responsibility-row"><strong>Inspection agency</strong><span>After field record</span><span>Run asset-appropriate tests and submit readings.</span></div>
             <div className="responsibility-row"><strong>Engineer</strong><span>After test / proof submission</span><span>Verify evidence, set technical action, or return for correction.</span></div>
             <div className="responsibility-row"><strong>Manager</strong><span>After engineer verification</span><span>Set priority, check due dates, and close verified work.</span></div>
           </div>
@@ -173,7 +175,7 @@ export function ReportsPlanPage({
           <div className="panel-heading">
             <div>
               <span className="eyebrow">PLANNING ONLY · NOT A QUOTE</span>
-              <h2>Cost estimator</h2>
+              <h2>Cost estimator ({typeLabel})</h2>
             </div>
             <strong className="estimate-total">Rs {formatAmount(total)}</strong>
           </div>
@@ -186,9 +188,9 @@ export function ReportsPlanPage({
                   <tr key={line.id}>
                     <td>{line.label}<small>{line.unit} · {line.rateType === 'assumption' ? 'Assumption' : 'User-entered rate'}</small></td>
                     <td>
-                      <label className="sr-only" htmlFor={`${bridge.id}-${line.id}-quantity`}>{line.label} quantity</label>
+                      <label className="sr-only" htmlFor={`${asset.id}-${line.id}-quantity`}>{line.label} quantity</label>
                       <input
-                        id={`${bridge.id}-${line.id}-quantity`}
+                        id={`${asset.id}-${line.id}-quantity`}
                         type="number"
                         min="0"
                         step="1"
@@ -197,9 +199,9 @@ export function ReportsPlanPage({
                       />
                     </td>
                     <td>
-                      <label className="sr-only" htmlFor={`${bridge.id}-${line.id}-rate`}>{line.label} rate in rupees</label>
+                      <label className="sr-only" htmlFor={`${asset.id}-${line.id}-rate`}>{line.label} rate in rupees</label>
                       <input
-                        id={`${bridge.id}-${line.id}-rate`}
+                        id={`${asset.id}-${line.id}-rate`}
                         type="number"
                         min="0"
                         step="1"
@@ -213,7 +215,12 @@ export function ReportsPlanPage({
               </tbody>
             </table>
           </div>
-          <div className="quote-warning"><Info size={15} /> Large sea links and cable-stayed bridges need vendor quotes and bridge-specific scopes.</div>
+          <div className="quote-warning">
+            <Info size={15} />
+            {asset.type === 'bridge'
+              ? 'Large sea links and cable-stayed bridges need vendor quotes and bridge-specific scopes.'
+              : `Road and drainage works require site-specific BOQs and contractor quotes before budgeting.`}
+          </div>
         </section>
       </div>
     </div>

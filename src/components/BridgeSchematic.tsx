@@ -1,19 +1,21 @@
 import type { KeyboardEvent, ReactNode } from 'react';
-import type { BridgeDefinition } from '../data/bridges';
+import type { AssetDefinition } from '../data/assets';
 
 export function BridgeSchematic({
-  bridge,
+  asset,
   selectedPartId,
   watchPartId,
   onSelect,
   compact = false,
 }: {
-  bridge: BridgeDefinition;
+  asset: AssetDefinition;
   selectedPartId: string;
   watchPartId: string | null;
   onSelect: (partId: string) => void;
   compact?: boolean;
 }) {
+  const hasPart = (partId: string) => asset.parts.some((part) => part.id === partId);
+
   function partGroup(
     partId: string,
     title: string,
@@ -57,21 +59,24 @@ export function BridgeSchematic({
     );
   }
 
-  const atal = bridge.id === 'atal-setu';
-
   return (
     <figure className={`schematic${compact ? ' schematic--compact' : ''}`}>
       <svg
         className="schematic-svg"
         viewBox="0 0 760 300"
         role="group"
-        aria-label={`${bridge.shortName} interactive structural diagram`}
+        aria-label={`${asset.shortName} interactive structural diagram`}
       >
         <rect width="760" height="300" rx="14" className="schematic-background" />
-        <path d="M0 224 C100 210 180 238 280 224 S460 210 560 224 680 238 760 220 V300 H0 Z" className="schematic-water" />
-        <path d="M0 249 C100 235 180 263 280 249 S460 235 560 249 680 263 760 245" className="schematic-wave" />
 
-        {atal ? (
+        {asset.type === 'bridge' && (
+          <>
+            <path d="M0 224 C100 210 180 238 280 224 S460 210 560 224 680 238 760 220 V300 H0 Z" className="schematic-water" />
+            <path d="M0 249 C100 235 180 263 280 249 S460 235 560 249 680 263 760 245" className="schematic-wave" />
+          </>
+        )}
+
+        {asset.id === 'atal-setu' && (
           <>
             {partGroup('foundations', 'Piles and foundations', 28, 178, 80, 72, (
               <g className="schematic-element">
@@ -135,7 +140,9 @@ export function BridgeSchematic({
               </g>
             ))}
           </>
-        ) : (
+        )}
+
+        {asset.id === 'sudarshan-setu' && (
           <>
             {partGroup('foundations', 'Foundations', 42, 183, 99, 58, (
               <g className="schematic-element">
@@ -174,6 +181,75 @@ export function BridgeSchematic({
                 <rect x="360" y="169" width="22" height="7" rx="2" />
                 <rect x="390" y="169" width="22" height="7" rx="2" />
                 <path d="M383 149 V171" className="schematic-joint-visible" />
+              </g>
+            ))}
+          </>
+        )}
+
+        {asset.type === 'road' && (
+          <>
+            <rect x="0" y="218" width="760" height="82" className="schematic-earth" />
+            {partGroup('subbase', 'Base and sub-base', 75, 178, 610, 52, (
+              <g className="schematic-element">
+                <rect x="85" y="182" width="590" height="22" rx="4" />
+                <rect x="75" y="204" width="610" height="18" rx="4" />
+              </g>
+            ))}
+            {partGroup('pavement', 'Pavement surface', 90, 134, 580, 46, (
+              <g className="schematic-deck schematic-deck--steel">
+                <rect x="95" y="140" width="570" height="32" rx="4" />
+                <path d="M98 140 H662" className="schematic-highlight" />
+              </g>
+            ))}
+            {partGroup('markings', 'Markings and signage', 130, 114, 500, 46, (
+              <g className="schematic-element">
+                <path d="M160 156 H220 M270 156 H330 M380 156 H440 M490 156 H550" className="schematic-joint-visible" />
+                <path d="M605 140 V98" />
+                <rect x="591" y="76" width="28" height="22" rx="4" />
+              </g>
+            ))}
+            {partGroup('shoulders', 'Shoulders and kerbs', 34, 146, 692, 46, (
+              <g className="schematic-element">
+                <rect x="42" y="152" width="48" height="20" rx="3" />
+                <rect x="670" y="152" width="48" height="20" rx="3" />
+              </g>
+            ))}
+            {hasPart('road-drainage') && partGroup('road-drainage', 'Roadside drains and culverts', 28, 174, 704, 62, (
+              <g className="schematic-cables">
+                <path d="M40 176 V210 H72 V176" />
+                <path d="M688 176 V210 H720 V176" />
+              </g>
+            ))}
+          </>
+        )}
+
+        {asset.type === 'drainage' && (
+          <>
+            <path d="M0 206 H760 V300 H0 Z" className="schematic-earth" />
+            <path d="M135 162 H625 L605 224 H155 Z" className="schematic-water" />
+            <path d="M150 178 C230 168 310 188 390 178 S540 168 610 178" className="schematic-wave" />
+            {partGroup('channel-lining', 'Channel bed and side lining', 100, 108, 560, 132, (
+              <g className="schematic-element">
+                <path d="M108 118 L152 226 H608 L652 118" />
+                <path d="M124 118 L164 214 H596 L636 118" />
+              </g>
+            ))}
+            {partGroup('silt-trap', 'Silt traps and screens', 210, 140, 130, 88, (
+              <g className="schematic-element">
+                <rect x="225" y="198" width="98" height="20" rx="3" />
+                <path d="M240 144 V200 M258 144 V200 M276 144 V200 M294 144 V200" />
+              </g>
+            ))}
+            {hasPart('inlet-culverts') && partGroup('inlet-culverts', 'Box culverts and inlets', 360, 114, 130, 96, (
+              <g className="schematic-deck">
+                <rect x="372" y="124" width="106" height="44" rx="4" />
+                <path d="M396 134 V162 M454 134 V162" className="schematic-joint" />
+              </g>
+            ))}
+            {partGroup('outfall-gate', 'Outfall and flap gate', 565, 132, 135, 102, (
+              <g className="schematic-element">
+                <rect x="598" y="144" width="46" height="58" rx="3" />
+                <path d="M644 198 L684 220" />
               </g>
             ))}
           </>

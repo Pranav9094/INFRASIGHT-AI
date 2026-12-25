@@ -1,76 +1,86 @@
 import { useMemo, useState } from 'react';
 import {
   ArrowDownToLine,
+  ArrowLeft,
   ArrowUpRight,
   CalendarDays,
   ChevronDown,
   Gauge,
 } from 'lucide-react';
 import {
-  getBridgePart,
-  type BridgeDefinition,
-  type BridgeId,
-} from '../data/bridges';
-import type { BridgeDemoState, DemoRecord } from '../domain/demoState';
+  ASSET_TYPE_LABELS,
+  assets,
+  getAssetPart,
+  type AssetDefinition,
+  type AssetId,
+} from '../data/assets';
+import type { AssetDemoState, DemoRecord } from '../domain/demoState';
 import type { BridgeRiskResult } from '../domain/bridgeRisk';
 import type { FieldWorkOrder } from '../domain/fieldWorkflow';
 import type { BridgeWeatherStatus } from '../hooks/useBridgeWeather';
 import { BridgeSchematic } from './BridgeSchematic';
 import { AreaWeatherPanel } from './weather-components/AreaWeatherPanel';
 
-type BridgeTab = 'Condition' | 'Inspection & NDT' | 'Maintenance' | 'Records';
+type DetailTab = 'Condition' | 'Inspection' | 'Maintenance' | 'Records';
 
 export function BridgePage({
-  bridge,
+  asset,
   state,
   risk,
   weather,
   initialPartId,
+  onBackToOverview,
   onRunScenario,
   onOpenFieldWork,
-  onSelectBridge,
+  onSelectAsset,
 }: {
-  bridge: BridgeDefinition;
-  state: BridgeDemoState;
+  asset: AssetDefinition;
+  state: AssetDemoState;
   risk: BridgeRiskResult;
   weather: BridgeWeatherStatus;
   initialPartId?: string;
+  onBackToOverview: () => void;
   onRunScenario: () => void;
   onOpenFieldWork: () => void;
-  onSelectBridge: (bridgeId: BridgeId) => void;
+  onSelectAsset: (assetId: AssetId) => void;
 }) {
-  const [activeTab, setActiveTab] = useState<BridgeTab>('Condition');
+  const [activeTab, setActiveTab] = useState<DetailTab>('Condition');
   const [selectedPartId, setSelectedPartId] = useState(
-    initialPartId ?? (state.scenario === 'active' ? bridge.scenarioPartId : bridge.parts[0].id),
+    initialPartId ?? (state.scenario === 'active' ? asset.scenarioPartId : asset.parts[0].id),
   );
   const [recordFilter, setRecordFilter] = useState<'All records' | 'Public reference' | 'Demo data'>('All records');
   const [downloadMessage, setDownloadMessage] = useState('');
-  const selectedPart = getBridgePart(bridge, selectedPartId);
-  const watchPartId = state.scenario === 'active' ? bridge.scenarioPartId : null;
+  const selectedPart = getAssetPart(asset, selectedPartId);
+  const watchPartId = state.scenario === 'active' ? asset.scenarioPartId : null;
+  const typeLabel = ASSET_TYPE_LABELS[asset.type];
+  const inspectionTabLabel = asset.type === 'bridge' ? 'Inspection & NDT' : 'Inspection & Tests';
 
   const records = useMemo(() => {
-    const publicRecords: DemoRecord[] = bridge.milestones.map((milestone) => ({
-      id: `${bridge.id}-${milestone.date}-${milestone.title}`,
-      bridgeId: bridge.id,
-      source: 'Public reference',
+    const milestoneRecords: DemoRecord[] = asset.milestones.map((milestone) => ({
+      id: `${asset.id}-${milestone.date}-${milestone.title}`,
+      assetId: asset.id,
+      source: asset.isDemoAsset ? 'Demo data' : 'Public reference',
       category: 'Milestone',
       title: milestone.title,
-      detail: `Source: ${bridge.sources.find((source) => source.id === milestone.sourceId)?.title ?? 'Public source'}`,
+      detail: milestone.sourceId
+        ? `Source: ${asset.sources.find((source) => source.id === milestone.sourceId)?.title ?? 'Public source'}`
+        : 'Illustrative demo milestone',
       occurredAt: parseMilestoneDate(milestone.date),
-      actor: 'Public reference',
-      role: 'public',
+      actor: asset.isDemoAsset ? 'Demo data' : 'Public reference',
+      role: asset.isDemoAsset ? 'simulation' : 'public',
     }));
-    return [...publicRecords, ...state.records]
+    return [...milestoneRecords, ...state.records]
       .filter((record) => recordFilter === 'All records' || record.source === recordFilter)
       .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt));
-  }, [bridge, recordFilter, state.records]);
+  }, [asset, recordFilter, state.records]);
 
   function downloadRecords() {
     try {
       const rows = [
-        ['Bridge', 'Source', 'Category', 'Date', 'Title', 'Details', 'Role', 'Actor'],
+        ['Asset', 'Type', 'Source', 'Category', 'Date', 'Title', 'Details', 'Role', 'Actor'],
         ...records.map((record) => [
-          bridge.shortName,
+          asset.shortName,
+          typeLabel,
           record.source,
           record.category,
           record.occurredAt,
@@ -84,7 +94,7 @@ export function BridgePage({
       const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = `${bridge.id}-records.csv`;
+      anchor.download = `${asset.id}-records.csv`;
       anchor.click();
       URL.revokeObjectURL(url);
       setDownloadMessage('CSV download started.');
@@ -95,29 +105,44 @@ export function BridgePage({
 
   return (
     <div className="page-content bridge-page">
+      <div className="detail-back-row">
+        <button type="button" className="button button--quiet" onClick={onBackToOverview}>
+          <ArrowLeft size={14} /> Back to Overview
+        </button>
+        <div className="asset-card-badges">
+          <span className="asset-type-chip">{typeLabel}</span>
+          {asset.isDemoAsset && <span className="source-chip source-chip--demo">DEMO ASSET</span>}
+        </div>
+      </div>
+
       <div className="page-heading page-heading--bridge">
         <div>
-          <div className="eyebrow">BRIDGE PROFILE · PUBLIC REFERENCE</div>
-          <h1>{bridge.shortName}</h1>
-          <p>{bridge.route}</p>
+          <div className="eyebrow">
+            {asset.isDemoAsset
+              ? `${typeLabel.toUpperCase()} PROFILE · DEMO`
+              : `${typeLabel.toUpperCase()} PROFILE · PUBLIC REFERENCE`}
+          </div>
+          <h1>{asset.shortName}</h1>
+          <p>{asset.route}</p>
         </div>
         <label className="bridge-picker">
-          <span>Structure</span>
+          <span>Asset</span>
           <select
-            aria-label="Select bridge"
-            value={bridge.id}
-            onChange={(event) => onSelectBridge(event.currentTarget.value as BridgeId)}
+            aria-label="Select asset"
+            value={asset.id}
+            onChange={(event) => onSelectAsset(event.currentTarget.value as AssetId)}
           >
-            <option value="atal-setu">Atal Setu</option>
-            <option value="sudarshan-setu">Sudarshan Setu</option>
+            {assets.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.shortName} ({ASSET_TYPE_LABELS[item.type]}{item.isDemoAsset ? ' · DEMO' : ''})
+              </option>
+            ))}
           </select>
           <ChevronDown size={14} aria-hidden="true" />
         </label>
       </div>
 
-      <div className="demo-disclaimer">
-        Inspection and maintenance records are simulated for demonstration. Not issued by MMRDA or the Government of Gujarat.
-      </div>
+      <div className="demo-disclaimer">{asset.disclaimer}</div>
 
       {state.scenario !== 'idle' && (
         <div className="simulation-banner" role="status">
@@ -125,30 +150,35 @@ export function BridgePage({
           <span>
             <strong>Simulation</strong>
             {state.scenario === 'active'
-              ? ` · ${bridge.scenarioName} is active; demo score is elevated.`
+              ? ` · ${asset.scenarioName} is active; demo score is elevated.`
               : ' · Engineer verification complete; score has returned to the normal demo profile.'}
           </span>
           <span className="source-chip source-chip--simulation">DEMO ONLY</span>
         </div>
       )}
 
-      <nav className="bridge-tabs" aria-label={`${bridge.shortName} sections`}>
-        {(['Condition', 'Inspection & NDT', 'Maintenance', 'Records'] as const).map((tab) => (
+      <nav className="bridge-tabs" aria-label={`${asset.shortName} sections`}>
+        {([
+          { id: 'Condition', label: 'Condition' },
+          { id: 'Inspection', label: inspectionTabLabel },
+          { id: 'Maintenance', label: 'Maintenance' },
+          { id: 'Records', label: 'Records' },
+        ] as const).map((tab) => (
           <button
             type="button"
-            key={tab}
-            className={activeTab === tab ? 'is-active' : ''}
-            aria-current={activeTab === tab ? 'page' : undefined}
-            onClick={() => setActiveTab(tab)}
+            key={tab.id}
+            className={activeTab === tab.id ? 'is-active' : ''}
+            aria-current={activeTab === tab.id ? 'page' : undefined}
+            onClick={() => setActiveTab(tab.id)}
           >
-            {tab}
+            {tab.label}
           </button>
         ))}
       </nav>
 
       {activeTab === 'Condition' && (
         <ConditionTab
-          bridge={bridge}
+          asset={asset}
           state={state}
           risk={risk}
           weather={weather}
@@ -159,15 +189,15 @@ export function BridgePage({
           onRunScenario={onRunScenario}
         />
       )}
-      {activeTab === 'Inspection & NDT' && (
-        <NdtTab bridge={bridge} activeScenario={state.scenario === 'active'} />
+      {activeTab === 'Inspection' && (
+        <InspectionTab asset={asset} activeScenario={state.scenario === 'active'} />
       )}
       {activeTab === 'Maintenance' && (
-        <MaintenanceTab bridge={bridge} workOrders={state.workOrders} onOpenFieldWork={onOpenFieldWork} />
+        <MaintenanceTab asset={asset} workOrders={state.workOrders} onOpenFieldWork={onOpenFieldWork} />
       )}
       {activeTab === 'Records' && (
         <RecordsTab
-          bridge={bridge}
+          asset={asset}
           records={records}
           recordFilter={recordFilter}
           setRecordFilter={setRecordFilter}
@@ -180,7 +210,7 @@ export function BridgePage({
 }
 
 function ConditionTab({
-  bridge,
+  asset,
   state,
   risk,
   weather,
@@ -190,26 +220,32 @@ function ConditionTab({
   onSelectPart,
   onRunScenario,
 }: {
-  bridge: BridgeDefinition;
-  state: BridgeDemoState;
+  asset: AssetDefinition;
+  state: AssetDemoState;
   risk: BridgeRiskResult;
   weather: BridgeWeatherStatus;
   selectedPartId: string;
-  selectedPart: ReturnType<typeof getBridgePart>;
+  selectedPart: ReturnType<typeof getAssetPart>;
   watchPartId: string | null;
   onSelectPart: (partId: string) => void;
   onRunScenario: () => void;
 }) {
+  const weightSummary = asset.type === 'road'
+    ? 'Weights: 40% pavement & surface tests · 25% visual · 15% traffic · 10% drainage/moisture · 10% age / resurfacing.'
+    : asset.type === 'drainage'
+      ? 'Weights: 40% flow & structural checks · 25% visual lining/blockage · 15% catchment load · 10% monsoon/tidal · 10% age / desilting.'
+      : 'Weights: 40% NDT · 25% visual · 15% traffic · 10% water · 10% age / repairs. Proposal awaiting expert review.';
+
   return (
     <>
       <section className="condition-hero">
         <div className="condition-schematic">
           <div className="schematic-heading">
-            <span>STRUCTURAL OVERVIEW</span>
+            <span>{ASSET_TYPE_LABELS[asset.type].toUpperCase()} OVERVIEW</span>
             <span className="source-chip source-chip--demo">DEMO CONDITION</span>
           </div>
           <BridgeSchematic
-            bridge={bridge}
+            asset={asset}
             selectedPartId={selectedPartId}
             watchPartId={watchPartId}
             onSelect={onSelectPart}
@@ -283,11 +319,11 @@ function ConditionTab({
           <div className="risk-total">
             <span>Total score</span><strong>{risk.score} · {risk.band}</strong>
           </div>
-          <p className="weight-note">Weights: 40% NDT · 25% visual · 15% traffic · 10% water · 10% age / repairs. Proposal awaiting expert review.</p>
+          <p className="weight-note">{weightSummary}</p>
         </article>
       </section>
 
-      <AreaWeatherPanel bridge={bridge} weather={weather} />
+      <AreaWeatherPanel asset={asset} weather={weather} />
     </>
   );
 }
@@ -301,26 +337,26 @@ function PartFact({ label, value }: { label: string; value: string }) {
   );
 }
 
-function NdtTab({
-  bridge,
+function InspectionTab({
+  asset,
   activeScenario,
 }: {
-  bridge: BridgeDefinition;
+  asset: AssetDefinition;
   activeScenario: boolean;
 }) {
   const [partFilter, setPartFilter] = useState('All components');
-  const parts = [...new Set(bridge.ndtExamples.map((example) => example.partName))];
-  const examples = bridge.ndtExamples.filter((example) => (
+  const parts = [...new Set(asset.ndtExamples.map((example) => example.partName))];
+  const examples = asset.ndtExamples.filter((example) => (
     (partFilter === 'All components' || example.partName === partFilter)
-    && (!activeScenario || example.partId !== bridge.scenarioPartId)
+    && (!activeScenario || example.partId !== asset.scenarioPartId)
   ));
   const scenarioRow = activeScenario
     ? {
-      partId: bridge.scenarioPartId,
-      partName: bridge.parts.find((part) => part.id === bridge.scenarioPartId)?.name ?? 'Affected component',
-      test: bridge.id === 'atal-setu' ? 'Bearing movement check' : 'Anchorage moisture check',
-      reading: bridge.id === 'atal-setu' ? 'Measurement required' : 'Moisture noted · demo',
-      meaning: bridge.scenarioFinding,
+      partId: asset.scenarioPartId,
+      partName: asset.parts.find((part) => part.id === asset.scenarioPartId)?.name ?? 'Affected component',
+      test: asset.scenarioTestLabel,
+      reading: asset.scenarioReadingLabel,
+      meaning: asset.scenarioFinding,
       result: 'Watch' as const,
       date: '23 Dec 2026',
     }
@@ -334,9 +370,9 @@ function NdtTab({
     <div className="tab-content">
       <div className="section-title-row">
         <div>
-          <span className="eyebrow">TEST METHODS MATCHED TO MATERIAL</span>
-          <h2>Inspection & NDT</h2>
-          <p>Every reading below is demo data, not an actual bridge inspection.</p>
+          <span className="eyebrow">TEST METHODS MATCHED TO ASSET TYPE</span>
+          <h2>{asset.type === 'bridge' ? 'Inspection & NDT' : 'Inspection & Tests'}</h2>
+          <p>Every reading below is demo data, not an actual field inspection.</p>
         </div>
         <label className="filter-control">
           Component
@@ -362,7 +398,7 @@ function NdtTab({
             </thead>
             <tbody>
               {[...examples, ...filteredScenario].map((example, index) => {
-                const finding = activeScenario && example.partId === bridge.scenarioPartId;
+                const finding = activeScenario && example.partId === asset.scenarioPartId;
                 const result = finding ? 'Watch' : example.result;
                 return (
                   <tr key={`${example.partId}-${example.test}-${index}`}>
@@ -370,7 +406,7 @@ function NdtTab({
                     <td>{example.test}</td>
                     <td className="tabular">{finding && example.test !== scenarioRow?.test ? 'Illustrative only' : example.reading}</td>
                     <td>{example.meaning}</td>
-                    <td>{'standard' in example ? example.standard : '—'}</td>
+                    <td>{'standard' in example && example.standard ? example.standard : '—'}</td>
                     <td>{example.date}</td>
                     <td><span className={`result-pill result-pill--${result.toLowerCase()}`}>{result}</span></td>
                   </tr>
@@ -379,18 +415,22 @@ function NdtTab({
             </tbody>
           </table>
         </div>
-        <p className="table-note">Rebound hammer is shown only for concrete. Select material-specific methods with a qualified inspection agency.</p>
+        <p className="table-note">
+          {asset.type === 'bridge'
+            ? 'Rebound hammer is shown only for concrete. Select material-specific methods with a qualified inspection agency.'
+            : 'Inspection methods are illustrative for this asset type. Confirm test scope with a qualified engineer.'}
+        </p>
       </article>
     </div>
   );
 }
 
 function MaintenanceTab({
-  bridge,
+  asset,
   workOrders,
   onOpenFieldWork,
 }: {
-  bridge: BridgeDefinition;
+  asset: AssetDefinition;
   workOrders: FieldWorkOrder[];
   onOpenFieldWork: () => void;
 }) {
@@ -434,7 +474,7 @@ function MaintenanceTab({
           <span className="source-chip source-chip--demo">DEMO PLAN</span>
         </div>
         <ol className="schedule-list">
-          {bridge.schedule.map((item) => (
+          {asset.schedule.map((item) => (
             <li key={item.task}>
               <CalendarDays size={16} aria-hidden="true" />
               <div><strong>{item.task}</strong><span>{item.when}</span></div>
@@ -442,21 +482,21 @@ function MaintenanceTab({
             </li>
           ))}
         </ol>
-        <p className="table-note">Dates are editable demo planning examples, not dates issued by the bridge owner.</p>
+        <p className="table-note">Dates are editable demo planning examples, not dates issued by the asset owner.</p>
       </article>
     </div>
   );
 }
 
 function RecordsTab({
-  bridge,
+  asset,
   records,
   recordFilter,
   setRecordFilter,
   downloadRecords,
   downloadMessage,
 }: {
-  bridge: BridgeDefinition;
+  asset: AssetDefinition;
   records: DemoRecord[];
   recordFilter: 'All records' | 'Public reference' | 'Demo data';
   setRecordFilter: (filter: 'All records' | 'Public reference' | 'Demo data') => void;
@@ -469,7 +509,7 @@ function RecordsTab({
         <div>
           <span className="eyebrow">SOURCE-TRACEABLE HISTORY</span>
           <h2>Records</h2>
-          <p>Public milestones and demo operations are visually separated.</p>
+          <p>Public references and demo operations are visually separated.</p>
         </div>
         <div className="records-actions">
           <label className="filter-control">
@@ -494,14 +534,21 @@ function RecordsTab({
       <section className="facts-grid">
         <article className="panel facts-panel">
           <div className="panel-heading">
-            <div><span className="eyebrow">CONSTRUCTION & ASSET FACTS</span><h3>Public references</h3></div>
-            <a className="source-chip source-chip--public" href={bridge.sources[0].url} target="_blank" rel="noreferrer">
-              Main reference <ArrowUpRight size={12} />
-            </a>
+            <div>
+              <span className="eyebrow">SPECIFICATIONS & FACTS</span>
+              <h3>{asset.isDemoAsset ? 'Demo asset profile' : 'Public references'}</h3>
+            </div>
+            {asset.sources[0] ? (
+              <a className="source-chip source-chip--public" href={asset.sources[0].url} target="_blank" rel="noreferrer">
+                Main reference <ArrowUpRight size={12} />
+              </a>
+            ) : (
+              <span className="source-chip source-chip--demo">DEMO DATA</span>
+            )}
           </div>
           <dl className="public-facts">
-            {bridge.facts.map((fact) => {
-              const source = bridge.sources.find((item) => item.id === fact.sourceId);
+            {asset.facts.map((fact) => {
+              const source = fact.sourceId ? asset.sources.find((item) => item.id === fact.sourceId) : undefined;
               return (
                 <div key={fact.label}>
                   <dt>{fact.label}</dt>
@@ -511,19 +558,21 @@ function RecordsTab({
               );
             })}
           </dl>
-          <div className="source-list">
-            {bridge.sources.map((source) => (
-              <a key={source.id} href={source.url} target="_blank" rel="noreferrer">
-                <span>{source.type}</span>{source.title}<ArrowUpRight size={12} />
-              </a>
-            ))}
-          </div>
+          {asset.sources.length > 0 && (
+            <div className="source-list">
+              {asset.sources.map((source) => (
+                <a key={source.id} href={source.url} target="_blank" rel="noreferrer">
+                  <span>{source.type}</span>{source.title}<ArrowUpRight size={12} />
+                </a>
+              ))}
+            </div>
+          )}
         </article>
 
         <article className="panel timeline-panel">
           <div className="panel-heading">
             <div><span className="eyebrow">TIMELINE</span><h3>Milestones & activity</h3></div>
-            <span className="source-chip source-chip--demo">PUBLIC + DEMO</span>
+            <span className="source-chip source-chip--demo">{asset.isDemoAsset ? 'DEMO' : 'PUBLIC + DEMO'}</span>
           </div>
           <ol className="record-timeline">
             {records.map((record) => (

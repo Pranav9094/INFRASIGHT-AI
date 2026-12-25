@@ -1,5 +1,5 @@
 import { validateImageEvidence } from './workflow';
-import type { BridgeId } from '../data/bridges';
+import type { AssetId } from '../data/assets';
 
 export type FieldRole = 'field_officer' | 'engineer' | 'manager';
 export type WorkOrderStatus =
@@ -30,7 +30,7 @@ export interface FieldWorkEvent {
 
 export interface FieldWorkOrder {
   id: string;
-  bridgeId: BridgeId;
+  assetId: AssetId;
   partId: string;
   partName: string;
   summary: string;
