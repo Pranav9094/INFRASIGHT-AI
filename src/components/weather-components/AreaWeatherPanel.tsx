@@ -10,14 +10,14 @@ import {
   YAxis,
 } from 'recharts';
 import { AlertTriangle, CloudRain, Wind } from 'lucide-react';
-import type { BridgeDefinition } from '../../data/bridges';
+import type { AssetDefinition } from '../../data/assets';
 import type { BridgeWeatherStatus } from '../../hooks/useBridgeWeather';
 
 export function AreaWeatherPanel({
-  bridge,
+  asset,
   weather,
 }: {
-  bridge: BridgeDefinition;
+  asset: AssetDefinition;
   weather: BridgeWeatherStatus;
 }) {
   const reading = weather.reading;
@@ -28,8 +28,8 @@ export function AreaWeatherPanel({
     <article className="panel area-weather-panel">
       <div className="panel-heading">
         <div>
-          <span className="eyebrow"><CloudRain size={13} /> AREA ESTIMATE · NOT A BRIDGE SENSOR</span>
-          <h2>Live weather near {bridge.shortName}</h2>
+          <span className="eyebrow"><CloudRain size={13} /> AREA ESTIMATE · NOT A FIELD SENSOR</span>
+          <h2>Live weather near {asset.shortName}</h2>
         </div>
         <span className={`source-chip ${weather.source === 'SAVED' ? 'source-chip--saved' : weather.source === 'LIVE' ? 'source-chip--live' : 'source-chip--muted'}`}>
           {weather.source === 'unavailable' ? weather.loading ? 'LOADING' : 'UNAVAILABLE' : weather.source}
@@ -49,7 +49,7 @@ export function AreaWeatherPanel({
           <Wind size={19} />
           <div>
             <strong>{weather.loading ? 'Loading area weather…' : 'Weather is unavailable'}</strong>
-            <p>{weather.loading ? 'Waiting for Open-Meteo.' : 'No saved reading is available for this bridge area.'}</p>
+            <p>{weather.loading ? 'Waiting for Open-Meteo.' : 'No saved reading is available for this asset area.'}</p>
           </div>
         </div>
       ) : (
@@ -144,7 +144,7 @@ export function AreaWeatherPanel({
           <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
             Weather data by Open-Meteo.com <span aria-hidden="true">↗</span>
           </a>
-          <span>{bridge.coordinatesNote ?? `${bridge.coordinates[0]}, ${bridge.coordinates[1]}`} · area estimate</span>
+          <span>{asset.coordinatesNote ?? `${asset.coordinates[0]}, ${asset.coordinates[1]}`} · area estimate</span>
         </div>
         <span className="weather-last-updated">
           {reading === null ? 'Update time unavailable' : `Updated ${formatTime(reading.fetchedAt)} IST`}

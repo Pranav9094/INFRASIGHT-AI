@@ -2,13 +2,22 @@ import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   ClipboardList,
+  History,
   LayoutDashboard,
   Landmark,
   RotateCcw,
   ShieldCheck,
 } from 'lucide-react';
-import { bridges, getBridge, getBridgePart, getRiskFactors, type BridgeId } from '../data/bridges';
 import {
+  assets,
+  getAsset,
+  getAssetPart,
+  getRiskFactors,
+  type AssetDefinition,
+  type AssetId,
+} from '../data/assets';
+import {
+  appendClosedWorkToHistory,
   createInitialDemoState,
   persistDemoState,
   readDemoState,
@@ -31,14 +40,16 @@ import './product.css';
 const FieldWorkPage = lazy(() => import('./FieldWorkPage').then(({ FieldWorkPage: page }) => ({ default: page })));
 const BridgePage = lazy(() => import('./BridgePage').then(({ BridgePage: page }) => ({ default: page })));
 const OverviewPage = lazy(() => import('./OverviewPage').then(({ OverviewPage: page }) => ({ default: page })));
+const MaintenanceHistoryPage = lazy(() => import('./MaintenanceHistoryPage').then(({ MaintenanceHistoryPage: page }) => ({ default: page })));
 const ReportsPlanPage = lazy(() => import('./ReportsPlanPage').then(({ ReportsPlanPage: page }) => ({ default: page })));
 
-type Screen = 'Overview' | 'Bridge' | 'Field Work' | 'Reports & Plan';
+type Screen = 'Overview' | 'Detail' | 'Field Work' | 'Maintenance History' | 'Reports & Plan';
+type NavScreen = 'Overview' | 'Field Work' | 'Maintenance History' | 'Reports & Plan';
 
-const navigation: { name: Screen; icon: typeof LayoutDashboard }[] = [
+const navigation: { name: NavScreen; icon: typeof LayoutDashboard }[] = [
   { name: 'Overview', icon: LayoutDashboard },
-  { name: 'Bridge', icon: Landmark },
   { name: 'Field Work', icon: ClipboardList },
+  { name: 'Maintenance History', icon: History },
   { name: 'Reports & Plan', icon: BarChart3 },
 ];
 
@@ -62,7 +73,7 @@ function dateAfterDays(days: number): string {
 }
 
 function demoRecord({
-  bridgeId,
+  assetId,
   category,
   title,
   detail,
@@ -73,7 +84,7 @@ function demoRecord({
 }: Omit<DemoRecord, 'id' | 'source'>): DemoRecord {
   return {
     id: createId('REC'),
-    bridgeId,
+    assetId,
     source: 'Demo data',
     category,
     title,
@@ -92,18 +103,18 @@ export function BridgeWorkspace() {
   const [persistenceError, setPersistenceError] = useState(initialState.error);
   const [notice, setNotice] = useState('');
   const [screen, setScreen] = useState<Screen>('Overview');
-  const [selectedBridgeId, setSelectedBridgeId] = useState<BridgeId>('atal-setu');
+  const [selectedAssetId, setSelectedAssetId] = useState<AssetId>('atal-setu');
   const [selectedPartId, setSelectedPartId] = useState<string | undefined>();
   const [activeRole, setActiveRole] = useState<FieldRole>('field_officer');
   const { weather, storageError: weatherStorageError } = useBridgeWeather();
-  const selectedBridge = getBridge(selectedBridgeId);
-  const currentBridgeState = demoState.bridges[selectedBridgeId];
+  const selectedAsset = getAsset(selectedAssetId);
+  const currentAssetState = demoState.assets[selectedAssetId];
 
-  const risks = useMemo(() => Object.fromEntries(bridges.map((bridge) => {
-    const state = demoState.bridges[bridge.id];
-    const profile = state.scenario === 'active' ? bridge.scenarioRisk : bridge.normalRisk;
-    return [bridge.id, calculateBridgeRisk(getRiskFactors(profile))];
-  })) as Record<BridgeId, BridgeRiskResult>, [demoState]);
+  const risks = useMemo(() => Object.fromEntries(assets.map((asset) => {
+    const state = demoState.assets[asset.id];
+    const profile = state.scenario === 'active' ? asset.scenarioRisk : asset.normalRisk;
+    return [asset.id, calculateBridgeRisk(getRiskFactors(profile, asset.type))];
+  })) as Record<AssetId, BridgeRiskResult>, [demoState]);
 
   function commit(nextState: DemoState) {
     demoStateRef.current = nextState;
@@ -111,35 +122,35 @@ export function BridgeWorkspace() {
     setPersistenceError(persistDemoState(nextState));
   }
 
-  function openBridge(bridge: typeof bridges[number], partId?: string) {
-    setSelectedBridgeId(bridge.id);
+  function openAsset(asset: AssetDefinition, partId?: string) {
+    setSelectedAssetId(asset.id);
     setSelectedPartId(partId);
-    setScreen('Bridge');
+    setScreen('Detail');
   }
 
-  function selectBridge(bridgeId: BridgeId) {
-    setSelectedBridgeId(bridgeId);
+  function selectAsset(assetId: AssetId) {
+    setSelectedAssetId(assetId);
     setSelectedPartId(undefined);
   }
 
-  function runScenario(bridgeId: BridgeId) {
+  function runScenario(assetId: AssetId) {
     const current = demoStateRef.current;
-    const state = current.bridges[bridgeId];
+    const state = current.assets[assetId];
     if (state.scenario !== 'idle') {
-      setNotice('Reset the demo before running this bridge scenario again.');
+      setNotice('Reset the demo before running this asset scenario again.');
       return;
     }
 
-    const bridge = getBridge(bridgeId);
-    const part = getBridgePart(bridge, bridge.scenarioPartId);
+    const asset = getAsset(assetId);
+    const part = getAssetPart(asset, asset.scenarioPartId);
     const id = createId('WO-SIM');
     const now = new Date().toISOString();
     const order: FieldWorkOrder = {
       id,
-      bridgeId,
+      assetId,
       partId: part.id,
       partName: part.name,
-      summary: `${bridge.scenarioName} · investigation`,
+      summary: `${asset.scenarioName} · investigation`,
       severity: 'Moderate',
       priority: 'Urgent',
       status: 'reported',
@@ -153,17 +164,17 @@ export function BridgeWorkspace() {
       events: [{
         status: 'reported',
         action: 'scenario',
-        note: bridge.scenarioFinding,
+        note: asset.scenarioFinding,
         actor: 'Demo scenario',
         role: 'simulation',
         createdAt: now,
       }],
     };
     const record = demoRecord({
-      bridgeId,
+      assetId,
       category: 'Simulation',
-      title: `Demo scenario started · ${bridge.scenarioName}`,
-      detail: bridge.scenarioFinding,
+      title: `Demo scenario started · ${asset.scenarioName}`,
+      detail: asset.scenarioFinding,
       actor: 'Demo scenario',
       role: 'simulation',
       occurredAt: now,
@@ -171,9 +182,9 @@ export function BridgeWorkspace() {
     });
     commit({
       ...current,
-      bridges: {
-        ...current.bridges,
-        [bridgeId]: {
+      assets: {
+        ...current.assets,
+        [assetId]: {
           ...state,
           scenario: 'active',
           scenarioOrderId: id,
@@ -182,27 +193,27 @@ export function BridgeWorkspace() {
         },
       },
     });
-    setNotice(`${bridge.shortName} simulation started. The demo finding is amber; assign its work order to continue.`);
-    setSelectedBridgeId(bridgeId);
-    setSelectedPartId(bridge.scenarioPartId);
-    setScreen('Bridge');
+    setNotice(`${asset.shortName} simulation started. The demo finding is amber; assign its work order to continue.`);
+    setSelectedAssetId(assetId);
+    setSelectedPartId(asset.scenarioPartId);
+    setScreen('Detail');
   }
 
   function reportIssue(
-    bridgeId: BridgeId,
+    assetId: AssetId,
     partId: string,
     severity: WorkSeverity,
     note: string,
     photo: StoredPhoto,
   ) {
-    const bridge = getBridge(bridgeId);
-    const part = getBridgePart(bridge, partId);
+    const asset = getAsset(assetId);
+    const part = getAssetPart(asset, partId);
     const id = createId('WO-ISSUE');
     const now = new Date().toISOString();
     const actor = roleActors.field_officer;
     const order: FieldWorkOrder = {
       id,
-      bridgeId,
+      assetId,
       partId,
       partName: part.name,
       summary: `${severity} field observation · ${part.name}`,
@@ -226,7 +237,7 @@ export function BridgeWorkspace() {
       }],
     };
     const record = demoRecord({
-      bridgeId,
+      assetId,
       category: 'Inspection',
       title: order.summary,
       detail: `${note} · Issue photo: ${photo.name}`,
@@ -236,24 +247,24 @@ export function BridgeWorkspace() {
       workOrderId: id,
     });
     const current = demoStateRef.current;
-    const bridgeState = current.bridges[bridgeId];
+    const assetState = current.assets[assetId];
     commit({
       ...current,
-      bridges: {
-        ...current.bridges,
-        [bridgeId]: {
-          ...bridgeState,
-          workOrders: [order, ...bridgeState.workOrders],
-          records: [record, ...bridgeState.records],
+      assets: {
+        ...current.assets,
+        [assetId]: {
+          ...assetState,
+          workOrders: [order, ...assetState.workOrders],
+          records: [record, ...assetState.records],
         },
       },
     });
-    setNotice(`${bridge.shortName} field report added as demo data.`);
+    setNotice(`${asset.shortName} field report added as demo data.`);
   }
 
   function applyWorkAction(workOrderId: string, action: FieldAction) {
     const current = demoStateRef.current;
-    const workOrder = Object.values(current.bridges)
+    const workOrder = Object.values(current.assets)
       .flatMap((state) => state.workOrders)
       .find((order) => order.id === workOrderId);
     if (!workOrder) {
@@ -270,7 +281,7 @@ export function BridgeWorkspace() {
         activeRole,
         actor,
       );
-      const parentState = current.bridges[workOrder.bridgeId];
+      const parentState = current.assets[workOrder.assetId];
       const scenarioVerified = action.type === 'verify' && workOrder.scenario;
       const titleByAction: Record<FieldAction['type'], string> = {
         assign: 'Work order assigned',
@@ -283,7 +294,7 @@ export function BridgeWorkspace() {
       };
       const finalEvent = updatedOrder.events[updatedOrder.events.length - 1];
       const record = demoRecord({
-        bridgeId: workOrder.bridgeId,
+        assetId: workOrder.assetId,
         category: scenarioVerified ? 'Simulation' : 'Workflow',
         title: titleByAction[action.type],
         detail: finalEvent.note,
@@ -292,7 +303,7 @@ export function BridgeWorkspace() {
         occurredAt,
         workOrderId,
       });
-      const updatedBridgeState = {
+      const updatedAssetState = {
         ...parentState,
         scenario: scenarioVerified ? 'verified' as const : parentState.scenario,
         workOrders: parentState.workOrders.map((order) => (
@@ -300,9 +311,13 @@ export function BridgeWorkspace() {
         )),
         records: [record, ...parentState.records],
       };
+      const nextHistory = action.type === 'close'
+        ? appendClosedWorkToHistory(current.maintenanceHistory, updatedOrder, occurredAt, finalEvent.note)
+        : current.maintenanceHistory;
       commit({
         ...current,
-        bridges: { ...current.bridges, [workOrder.bridgeId]: updatedBridgeState },
+        assets: { ...current.assets, [workOrder.assetId]: updatedAssetState },
+        maintenanceHistory: nextHistory,
       });
       setNotice(`${titleByAction[action.type]} · ${workOrder.id}`);
     } catch (error) {
@@ -314,13 +329,13 @@ export function BridgeWorkspace() {
     }
   }
 
-  function updateEstimate(bridgeId: BridgeId, lineId: string, field: 'quantity' | 'rate', value: number) {
+  function updateEstimate(assetId: AssetId, lineId: string, field: 'quantity' | 'rate', value: number) {
     if (!Number.isFinite(value) || value < 0) {
       setNotice('Enter a non-negative number for quantities and rates.');
       return;
     }
     const current = demoStateRef.current;
-    const lines = current.estimates[bridgeId];
+    const lines = current.estimates[assetId];
     if (!lines.some((line) => line.id === lineId)) {
       setNotice('Estimate row not found.');
       return;
@@ -329,7 +344,7 @@ export function BridgeWorkspace() {
       ...current,
       estimates: {
         ...current.estimates,
-        [bridgeId]: lines.map((line) => line.id === lineId ? { ...line, [field]: value } : line),
+        [assetId]: lines.map((line) => line.id === lineId ? { ...line, [field]: value } : line),
       },
     });
   }
@@ -337,10 +352,10 @@ export function BridgeWorkspace() {
   function resetDemo() {
     const resetState = createInitialDemoState();
     commit(resetState);
-    setNotice('Demo reset to the initial bridge records and planning rates.');
+    setNotice('Demo reset to the initial asset records and planning rates.');
   }
 
-  const activeTitle = screen === 'Bridge' ? selectedBridge.shortName : screen;
+  const activeTitle = screen === 'Detail' ? selectedAsset.shortName : screen;
   const globalStorageError = persistenceError ?? weatherStorageError;
 
   return (
@@ -348,7 +363,7 @@ export function BridgeWorkspace() {
       <aside className="product-sidebar" aria-label="Main navigation">
         <button type="button" className="product-brand" onClick={() => setScreen('Overview')}>
           <span className="brand-icon"><Landmark size={19} /></span>
-          <span><strong>INFRA-SIGHT</strong><small>BRIDGE OPERATIONS</small></span>
+          <span><strong>INFRA-SIGHT</strong><small>ASSET OPERATIONS</small></span>
         </button>
         <div className="sidebar-section-label">WORKSPACE</div>
         <nav className="desktop-nav">
@@ -361,7 +376,7 @@ export function BridgeWorkspace() {
               onClick={() => setScreen(name)}
             >
               <Icon size={17} aria-hidden="true" /><span>{name}</span>
-              {name === 'Field Work' && <span className="nav-count">{Object.values(demoState.bridges).reduce((count, state) => count + state.workOrders.filter((order) => order.status !== 'closed').length, 0)}</span>}
+              {name === 'Field Work' && <span className="nav-count">{Object.values(demoState.assets).reduce((count, state) => count + state.workOrders.filter((order) => order.status !== 'closed').length, 0)}</span>}
             </button>
           ))}
         </nav>
@@ -398,25 +413,26 @@ export function BridgeWorkspace() {
           <Suspense fallback={<div className="screen-loading" role="status">Loading screen…</div>}>
             {screen === 'Overview' && (
               <OverviewPage
-                bridges={bridges}
+                assets={assets}
                 demoState={demoState}
                 risks={risks}
                 weather={weather}
-                onOpenBridge={openBridge}
-                onRunScenario={(bridge) => runScenario(bridge.id)}
+                onOpenAsset={openAsset}
+                onRunScenario={(asset) => runScenario(asset.id)}
               />
             )}
-            {screen === 'Bridge' && (
+            {screen === 'Detail' && (
               <BridgePage
-                key={`${selectedBridgeId}-${currentBridgeState.scenario}`}
-                bridge={selectedBridge}
-                state={currentBridgeState}
-                risk={risks[selectedBridgeId]}
-                weather={weather[selectedBridgeId]}
+                key={`${selectedAssetId}-${currentAssetState.scenario}`}
+                asset={selectedAsset}
+                state={currentAssetState}
+                risk={risks[selectedAssetId]}
+                weather={weather[selectedAssetId]}
                 initialPartId={selectedPartId}
-                onRunScenario={() => runScenario(selectedBridgeId)}
+                onBackToOverview={() => setScreen('Overview')}
+                onRunScenario={() => runScenario(selectedAssetId)}
                 onOpenFieldWork={() => setScreen('Field Work')}
-                onSelectBridge={selectBridge}
+                onSelectAsset={selectAsset}
               />
             )}
             {screen === 'Field Work' && (
@@ -428,15 +444,21 @@ export function BridgeWorkspace() {
                 onReport={reportIssue}
               />
             )}
+            {screen === 'Maintenance History' && (
+              <MaintenanceHistoryPage
+                records={demoState.maintenanceHistory}
+                onOpenAsset={(asset) => openAsset(asset)}
+              />
+            )}
             {screen === 'Reports & Plan' && (
               <ReportsPlanPage
-                bridge={selectedBridge}
-                demoState={currentBridgeState}
-                risk={risks[selectedBridgeId]}
-                weather={weather[selectedBridgeId]}
-                estimates={demoState.estimates[selectedBridgeId]}
-                onSelectBridge={selectBridge}
-                onEstimateChange={(lineId, field, value) => updateEstimate(selectedBridgeId, lineId, field, value)}
+                asset={selectedAsset}
+                demoState={currentAssetState}
+                risk={risks[selectedAssetId]}
+                weather={weather[selectedAssetId]}
+                estimates={demoState.estimates[selectedAssetId]}
+                onSelectAsset={selectAsset}
+                onEstimateChange={(lineId, field, value) => updateEstimate(selectedAssetId, lineId, field, value)}
               />
             )}
           </Suspense>

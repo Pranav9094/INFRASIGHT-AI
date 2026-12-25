@@ -1,6 +1,13 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { ArrowRight, Camera, Check, Clock3, ImagePlus, RotateCcw, UserRound } from 'lucide-react';
-import { getBridge, type BridgeId } from '../data/bridges';
+import {
+  ASSET_TYPE_LABELS,
+  assets,
+  getAsset,
+  type AssetDefinition,
+  type AssetId,
+  type AssetType,
+} from '../data/assets';
 import type { DemoState } from '../domain/demoState';
 import type { FieldAction, FieldRole, FieldWorkOrder, StoredPhoto, WorkPriority, WorkSeverity } from '../domain/fieldWorkflow';
 import { resizePhoto } from '../domain/photos';
@@ -20,6 +27,8 @@ const stages: { id: FieldWorkOrder['status']; label: string }[] = [
   { id: 'closed', label: 'Closed' },
 ];
 
+type WorkFilter = 'all' | `type:${AssetType}` | AssetId;
+
 export function FieldWorkPage({
   demoState,
   activeRole,
@@ -32,22 +41,29 @@ export function FieldWorkPage({
   onRoleChange: (role: FieldRole) => void;
   onAction: (workOrderId: string, action: FieldAction) => void;
   onReport: (
-    bridgeId: BridgeId,
+    assetId: AssetId,
     partId: string,
     severity: WorkSeverity,
     note: string,
     photo: StoredPhoto,
   ) => void;
 }) {
-  const [bridgeFilter, setBridgeFilter] = useState<'all' | BridgeId>('all');
+  const [assetFilter, setAssetFilter] = useState<WorkFilter>('all');
   const [overdueOnly, setOverdueOnly] = useState(false);
   const role = roleOptions.find((option) => option.value === activeRole) ?? roleOptions[0];
-  const orders = useMemo(() => Object.values(demoState.bridges)
+  const orders = useMemo(() => Object.values(demoState.assets)
     .flatMap((state) => state.workOrders)
-    .filter((order) => bridgeFilter === 'all' || order.bridgeId === bridgeFilter)
+    .filter((order) => {
+      if (assetFilter === 'all') return true;
+      if (assetFilter.startsWith('type:')) {
+        const targetType = assetFilter.slice(5) as AssetType;
+        return getAsset(order.assetId).type === targetType;
+      }
+      return order.assetId === assetFilter;
+    })
     .filter((order) => !overdueOnly || isOverdue(order))
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate)), [demoState, bridgeFilter, overdueOnly]);
-  const overdueCount = Object.values(demoState.bridges)
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate)), [demoState, assetFilter, overdueOnly]);
+  const overdueCount = Object.values(demoState.assets)
     .flatMap((state) => state.workOrders)
     .filter(isOverdue).length;
 
@@ -57,12 +73,12 @@ export function FieldWorkPage({
         <div>
           <div className="eyebrow">FIELD OFFICE · DEMO WORKFLOW</div>
           <h1>Field Work</h1>
-          <p>Report an issue, assign the work, submit photo proof, and verify before close-out.</p>
+          <p>Report an issue on any bridge, road, or drain, assign the work, submit photo proof, and verify before close-out.</p>
         </div>
         <span className="source-chip source-chip--demo">DEMO DATA</span>
       </div>
       <div className="demo-disclaimer">
-        Inspection and maintenance records are simulated for demonstration. Not issued by MMRDA or the Government of Gujarat.
+        All field work orders, photos, and approvals are simulated for demonstration across bridges, roads, and drainage assets.
       </div>
 
       <section className="field-role-bar">
@@ -86,7 +102,7 @@ export function FieldWorkPage({
         <p className="role-description">{role.actor} · {role.detail}</p>
       </section>
 
-      {activeRole === 'field_officer' && <IssueForm bridges={getBridgeList()} onReport={onReport} />}
+      {activeRole === 'field_officer' && <IssueForm assets={assets} onReport={onReport} />}
 
       <section className="workboard-section">
         <div className="section-title-row">
@@ -96,11 +112,21 @@ export function FieldWorkPage({
           </div>
           <div className="board-filters">
             <label className="filter-control">
-              Bridge
-              <select value={bridgeFilter} onChange={(event) => setBridgeFilter(event.currentTarget.value as 'all' | BridgeId)}>
-                <option value="all">Both bridges</option>
-                <option value="atal-setu">Atal Setu</option>
-                <option value="sudarshan-setu">Sudarshan Setu</option>
+              Asset
+              <select value={assetFilter} onChange={(event) => setAssetFilter(event.currentTarget.value as WorkFilter)}>
+                <option value="all">All assets</option>
+                <optgroup label="By type">
+                  <option value="type:bridge">All bridges</option>
+                  <option value="type:road">All roads (DEMO)</option>
+                  <option value="type:drainage">All drainage (DEMO)</option>
+                </optgroup>
+                <optgroup label="Individual assets">
+                  {assets.map((asset) => (
+                    <option key={asset.id} value={asset.id}>
+                      {asset.shortName} ({ASSET_TYPE_LABELS[asset.type]}{asset.isDemoAsset ? ' · DEMO' : ''})
+                    </option>
+                  ))}
+                </optgroup>
               </select>
             </label>
             {activeRole === 'manager' && (
@@ -143,32 +169,28 @@ export function FieldWorkPage({
   );
 }
 
-function getBridgeList() {
-  return [getBridge('atal-setu'), getBridge('sudarshan-setu')];
-}
-
 function IssueForm({
-  bridges,
+  assets: assetList,
   onReport,
 }: {
-  bridges: ReturnType<typeof getBridge>[];
+  assets: AssetDefinition[];
   onReport: (
-    bridgeId: BridgeId,
+    assetId: AssetId,
     partId: string,
     severity: WorkSeverity,
     note: string,
     photo: StoredPhoto,
   ) => void;
 }) {
-  const [bridgeId, setBridgeId] = useState<BridgeId>(bridges[0].id);
-  const [partId, setPartId] = useState(bridges[0].parts[0].id);
+  const [assetId, setAssetId] = useState<AssetId>(assetList[0].id);
+  const [partId, setPartId] = useState(assetList[0].parts[0].id);
   const [severity, setSeverity] = useState<WorkSeverity>('Moderate');
   const [note, setNote] = useState('');
   const [photo, setPhoto] = useState<StoredPhoto | null>(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [processing, setProcessing] = useState(false);
-  const selectedBridge = getBridge(bridgeId);
+  const selectedAsset = getAsset(assetId);
 
   async function choosePhoto(file: File | null) {
     setError('');
@@ -197,10 +219,10 @@ function IssueForm({
       setError('Choose an issue photo before reporting.');
       return;
     }
-    onReport(bridgeId, partId, severity, note.trim(), photo);
+    onReport(assetId, partId, severity, note.trim(), photo);
     setNote('');
     setPhoto(null);
-    setSuccess('Demo report added to the work board and bridge records.');
+    setSuccess('Demo report added to the work board and asset records.');
   }
 
   return (
@@ -215,22 +237,26 @@ function IssueForm({
       </div>
       <form className="issue-form" onSubmit={submit}>
         <label>
-          Bridge
+          Asset
           <select
-            value={bridgeId}
+            value={assetId}
             onChange={(event) => {
-              const nextId = event.currentTarget.value as BridgeId;
-              setBridgeId(nextId);
-              setPartId(getBridge(nextId).parts[0].id);
+              const nextId = event.currentTarget.value as AssetId;
+              setAssetId(nextId);
+              setPartId(getAsset(nextId).parts[0].id);
             }}
           >
-            {bridges.map((bridge) => <option key={bridge.id} value={bridge.id}>{bridge.shortName}</option>)}
+            {assetList.map((asset) => (
+              <option key={asset.id} value={asset.id}>
+                {asset.shortName} ({ASSET_TYPE_LABELS[asset.type]}{asset.isDemoAsset ? ' · DEMO' : ''})
+              </option>
+            ))}
           </select>
         </label>
         <label>
-          Part
+          Component
           <select value={partId} onChange={(event) => setPartId(event.currentTarget.value)}>
-            {selectedBridge.parts.map((part) => <option key={part.id} value={part.id}>{part.name}</option>)}
+            {selectedAsset.parts.map((part) => <option key={part.id} value={part.id}>{part.name}</option>)}
           </select>
         </label>
         <label>
@@ -293,6 +319,7 @@ function WorkOrderCard({
   const [photoError, setPhotoError] = useState('');
   const [processing, setProcessing] = useState(false);
   const overdue = isOverdue(order);
+  const asset = getAsset(order.assetId);
 
   async function chooseAfterPhoto(file: File | null) {
     setPhotoError('');
@@ -320,7 +347,8 @@ function WorkOrderCard({
       </div>
       <h4>{order.summary}</h4>
       <div className="work-order-meta">
-        <span>{getBridge(order.bridgeId).shortName}</span>
+        <span>{asset.shortName}</span>
+        <span>{ASSET_TYPE_LABELS[asset.type]}{asset.isDemoAsset ? ' · DEMO' : ''}</span>
         <span>{order.partName}</span>
         <span className={`severity-chip severity-chip--${order.severity.toLowerCase()}`}>{order.severity}</span>
       </div>

@@ -8,7 +8,7 @@ import {
 
 const reportedOrder: FieldWorkOrder = {
   id: 'WO-DEMO-1',
-  bridgeId: 'atal-setu',
+  assetId: 'atal-setu',
   partId: 'bearings',
   partName: 'Bearings',
   summary: 'Demo bearing movement follow-up.',

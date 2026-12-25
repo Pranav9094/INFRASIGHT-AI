@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { bridges, type BridgeId } from '../data/bridges';
+import { assets, type AssetId } from '../data/assets';
 import {
   fetchBridgeWeather,
   type AreaWeatherReading,
 } from '../domain/weather';
 
-const WEATHER_CACHE_KEY = 'infrasight.bridge-weather.v1';
+const WEATHER_CACHE_KEY = 'infrasight.asset-weather.v2';
 const REFRESH_INTERVAL_MS = 15 * 60 * 1000;
 
 export interface BridgeWeatherStatus {
@@ -15,7 +15,7 @@ export interface BridgeWeatherStatus {
   error: string | null;
 }
 
-type WeatherCache = Partial<Record<BridgeId, AreaWeatherReading>>;
+type WeatherCache = Partial<Record<AssetId, AreaWeatherReading>>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -59,11 +59,11 @@ function readCache(): { cache: WeatherCache; error: string | null } {
     if (!isRecord(parsed)) throw new Error('Saved weather data is invalid.');
 
     const cache: WeatherCache = {};
-    for (const bridge of bridges) {
-      const reading = parsed[bridge.id];
+    for (const asset of assets) {
+      const reading = parsed[asset.id];
       if (reading !== undefined) {
-        if (!isReading(reading)) throw new Error(`Saved weather data for ${bridge.shortName} is invalid.`);
-        cache[bridge.id] = reading;
+        if (!isReading(reading)) throw new Error(`Saved weather data for ${asset.shortName} is invalid.`);
+        cache[asset.id] = reading;
       }
     }
     return { cache, error: null };
@@ -77,16 +77,16 @@ function readCache(): { cache: WeatherCache; error: string | null } {
   }
 }
 
-function initialWeatherState(cache: WeatherCache): Record<BridgeId, BridgeWeatherStatus> {
-  return Object.fromEntries(bridges.map((bridge) => {
-    const reading = cache[bridge.id] ?? null;
-    return [bridge.id, {
+function initialWeatherState(cache: WeatherCache): Record<AssetId, BridgeWeatherStatus> {
+  return Object.fromEntries(assets.map((asset) => {
+    const reading = cache[asset.id] ?? null;
+    return [asset.id, {
       source: reading === null ? 'unavailable' : 'SAVED',
       reading,
       loading: true,
       error: null,
     }];
-  })) as Record<BridgeId, BridgeWeatherStatus>;
+  })) as Record<AssetId, BridgeWeatherStatus>;
 }
 
 export function useBridgeWeather() {
@@ -101,14 +101,14 @@ export function useBridgeWeather() {
     const controllers: AbortController[] = [];
 
     const refresh = async () => {
-      await Promise.all(bridges.map(async (bridge) => {
+      await Promise.all(assets.map(async (asset) => {
         const controller = new AbortController();
         controllers.push(controller);
         try {
           const reading = await fetchBridgeWeather(
-            bridge.coordinates[0],
-            bridge.coordinates[1],
-            bridge.shortName,
+            asset.coordinates[0],
+            asset.coordinates[1],
+            asset.shortName,
             new Date(),
             controller.signal,
           );
@@ -116,9 +116,9 @@ export function useBridgeWeather() {
 
           setWeather((current) => ({
             ...current,
-            [bridge.id]: { source: 'LIVE', reading, loading: false, error: null },
+            [asset.id]: { source: 'LIVE', reading, loading: false, error: null },
           }));
-          const updatedCache = { ...savedCache.current, [bridge.id]: reading };
+          const updatedCache = { ...savedCache.current, [asset.id]: reading };
           try {
             localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify(updatedCache));
             savedCache.current = updatedCache;
@@ -130,10 +130,10 @@ export function useBridgeWeather() {
           }
         } catch (error) {
           if (!active || (error instanceof DOMException && error.name === 'AbortError')) return;
-          const saved = savedCache.current[bridge.id] ?? null;
+          const saved = savedCache.current[asset.id] ?? null;
           setWeather((current) => ({
             ...current,
-            [bridge.id]: {
+            [asset.id]: {
               source: saved === null ? 'unavailable' : 'SAVED',
               reading: saved,
               loading: false,
